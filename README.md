@@ -12,7 +12,7 @@ md（4068 篇）与 PDF / DOCX / DOC / PPTX / XLSX / HTML / 音视频 / txt / ip
 
 ## 目录
 
-- `upstream/` — 上游 `obsidian-hybrid-search` 的 clone（`--depth 1`，不加子模块），改造在这里进行
+- 仓库根 — fork 后的 `obsidian-hybrid-search` 本体（上游通过 `upstream` remote 合入，不嵌套子仓库）
 - `legacy-python/` — 第一版外挂式实现，已废弃，只作行为与实测数字的参考
 
 ## 硬边界
