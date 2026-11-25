@@ -23,7 +23,7 @@ import {
   saveConfigMeta,
 } from './helpers/owned-storage.js';
 
-const dbName = '.obsidian-hybrid-search.db';
+const dbName = '.bmd.db';
 let root: string;
 let a: string;
 let b: string;

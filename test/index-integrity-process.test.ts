@@ -200,7 +200,7 @@ interface Snapshot {
 }
 
 function snapshot(): Snapshot {
-  const db = new Database(path.join(vault, '.obsidian-hybrid-search.db'), { readonly: true });
+  const db = new Database(path.join(vault, '.bmd.db'), { readonly: true });
   sqliteVec.load(db);
   try {
     const tables = [
@@ -413,7 +413,7 @@ it('ordinary fresh reindex reports failed provider readiness without an implicit
   const result = await runCli(['reindex'], 'model-A');
   assert.notEqual(result.code, 0);
   assert.match(result.stderr, /dimension probe failed/);
-  const db = new Database(path.join(vault, '.obsidian-hybrid-search.db'), { readonly: true });
+  const db = new Database(path.join(vault, '.bmd.db'), { readonly: true });
   try {
     assert.equal(
       db.prepare("SELECT value FROM settings WHERE key='embedding_model'").get(),
@@ -450,7 +450,7 @@ it('an already-open writer reads a changed model marker inside its write transac
   try {
     const ready = await waitForWriterMessage(child, 'ready', stderr);
     assert.equal(ready.kind, 'ready', JSON.stringify(ready));
-    const db = new Database(path.join(vault, '.obsidian-hybrid-search.db'));
+    const db = new Database(path.join(vault, '.bmd.db'));
     try {
       db.prepare("UPDATE settings SET value='model-B' WHERE key='embedding_model'").run();
     } finally {
@@ -497,7 +497,7 @@ it('an early child exit includes stderr in the IPC failure', async () => {
 it('late force provider failure preserves the prior snapshot and the open reader', async () => {
   await seedA();
   const before = snapshot();
-  const reader = new Database(path.join(vault, '.obsidian-hybrid-search.db'), { readonly: true });
+  const reader = new Database(path.join(vault, '.bmd.db'), { readonly: true });
   sqliteVec.load(reader);
   try {
     rejectDocuments = true;
@@ -527,7 +527,7 @@ it('late force provider failure preserves the prior snapshot and the open reader
 it('--errors retries a note whose SQL write rolled back without failed chunks', async () => {
   await seedA();
   writeBody('Retry this rolled-back SQL write.', 1_700_000_004, 'sql-repair.md');
-  const db = new Database(path.join(vault, '.obsidian-hybrid-search.db'));
+  const db = new Database(path.join(vault, '.bmd.db'));
   sqliteVec.load(db);
   try {
     db.exec(

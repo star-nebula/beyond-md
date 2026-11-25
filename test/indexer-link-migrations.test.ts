@@ -11,7 +11,6 @@ const { closeDb, getDb, initVecTable, openDb } = await import('./helpers/owned-s
 const embedder = await import('../src/inference/embedder.js');
 const { indexFile, indexVaultSync, resetIndexingState } =
   await import('./helpers/owned-indexer.js');
-const { runHttpMcpServer } = await import('../src/transports/mcp-http-server.js');
 
 beforeEach(() => {
   closeDb();
@@ -107,16 +106,8 @@ describe('link migration completion after full vault reindex', () => {
       `);
       }
       closeDb();
-
-      const server = await runHttpMcpServer({ host: '127.0.0.1', port: 0 });
-      try {
-        const res = await fetch(server.healthUrl);
-        assert.equal(res.status, 200);
-        assert.equal(((await res.json()) as { ok: boolean }).ok, true);
-        assertReferences();
-      } finally {
-        await server.close();
-      }
+      openDb();
+      assertReferences();
     },
   );
 

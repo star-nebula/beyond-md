@@ -77,7 +77,6 @@ describe('release workflow contracts', () => {
     assert.deepEqual(String(pr.with?.['add-paths']).trim().split('\n'), [
       'package.json',
       'package-lock.json',
-      'server.json',
     ]);
     assert.equal(
       step(workflow, 'update-deps', 'Enable auto-merge').env?.GH_TOKEN,
@@ -212,11 +211,7 @@ describe('release workflow contracts', () => {
     assert.equal(publish.env?.NODE_AUTH_TOKEN, '${{ secrets.NPM_TOKEN }}');
     const steps = workflow.jobs.release?.steps ?? [];
     assert.ok(
-      steps.indexOf(step(workflow, 'release', 'Publish to MCP Registry')) > steps.indexOf(publish),
-    );
-    assert.ok(
-      steps.indexOf(step(workflow, 'release', 'Create GitHub Release')) >
-        steps.indexOf(step(workflow, 'release', 'Publish to MCP Registry')),
+      steps.indexOf(step(workflow, 'release', 'Create GitHub Release')) > steps.indexOf(publish),
     );
     assert.equal(
       step(workflow, 'release', 'Create GitHub Release').with?.tag_name,

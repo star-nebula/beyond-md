@@ -165,20 +165,6 @@ it('suppresses twenty unchanged failed watcher events, permits explicit retry, a
     stderr.mockRestore();
   }
 });
-it('opens a search-only MCP runtime without probing embeddings or initializing vectors', async () => {
-  db.wipeDatabaseFiles();
-  const { createMcpRuntime, closeMcpRuntime } = await import('../src/transports/mcp-runtime.js');
-  const runtime = await createMcpRuntime();
-  assert.equal(vi.mocked(embedder.getEmbeddingDim).mock.calls.length, 0);
-  assert.equal(embeddings.mock.calls.length, 0);
-  assert.equal(db.hasVecTable(), false);
-  assert.equal(
-    db.getDb().prepare("SELECT value FROM settings WHERE key='api_model'").get(),
-    undefined,
-  );
-  await closeMcpRuntime(runtime);
-});
-
 it('reports a rolled-back stale-note cleanup without changing the previous index', async () => {
   write('Keep this indexed body until deletion commits.');
   await service.reindex();

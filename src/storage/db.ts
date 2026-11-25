@@ -4,6 +4,7 @@ import { statSync } from 'node:fs';
 import * as sqliteVec from 'sqlite-vec';
 import { parse as yamlParse, stringify as yamlStringify } from 'yaml';
 import { CONTENT_POLICY_IDENTITY, type SourcePart } from '../content/content-ignore.js';
+import { SOURCE_EXTENSIONS, sourceExtension } from '../content/source-formats.js';
 import { normalizeNotePath, normalizeTag } from '../content/text-normalization.js';
 import { config } from '../runtime/config.js';
 import { withSqliteNativeBinding } from '../runtime/sqlite-binding.js';
@@ -234,7 +235,7 @@ function rebuildFrontmatterLookup(db: DB): void {
 }
 
 // Advance this revision for schema changes, independently of ownership table setup.
-const INDEX_SCHEMA_VERSION = '1';
+const INDEX_SCHEMA_VERSION = '2';
 
 function runMigrations(db: DB): void {
   // Base schema — no FTS tables here; they are managed by the versioned migration below
@@ -311,6 +312,9 @@ function runMigrations(db: DB): void {
   }
   if (!cols.some((c) => c.name === 'embedding_context')) {
     db.exec('ALTER TABLE notes ADD COLUMN embedding_context TEXT');
+  }
+  if (!cols.some((c) => c.name === 'source')) {
+    db.exec('ALTER TABLE notes ADD COLUMN source TEXT');
   }
 
   const chunkCols = db.prepare('PRAGMA table_info(chunks)').all() as { name: string }[];
@@ -791,6 +795,7 @@ interface NoteRow {
   frontmatter: string;
   mtime: number;
   hash: string;
+  source: string | null;
 }
 
 export type NotePathResolution =
@@ -816,23 +821,34 @@ export function resolveNotePath(input: string): NotePathResolution | undefined {
   const exact = getNoteByPath(normalized);
   if (exact) return { type: 'resolved', path: exact.path };
 
-  if (!normalized.endsWith('.md')) {
-    const withExtension = `${normalized}.md`;
-    const withExtensionNote = getNoteByPath(withExtension);
-    if (withExtensionNote) return { type: 'resolved', path: withExtensionNote.path };
+  // An extensionless path may refer to Markdown or any indexable document.
+  if (sourceExtension(normalized) === '') {
+    for (const extension of ['.md', ...SOURCE_EXTENSIONS]) {
+      const candidate = getNoteByPath(`${normalized}${extension}`);
+      if (candidate) return { type: 'resolved', path: candidate.path };
+    }
   }
 
   const inputFileName = normalized.split('/').pop() ?? normalized;
   const basename = inputFileName.endsWith('.md') ? inputFileName.slice(0, -3) : inputFileName;
   if (!basename) return undefined;
 
-  const rows = db
-    .prepare('SELECT path FROM notes WHERE path = ? OR path LIKE ? ORDER BY path')
-    .all(`${basename}.md`, `%/${basename}.md`) as { path: string }[];
+  const suffixes = sourceExtension(inputFileName)
+    ? [inputFileName]
+    : [`${basename}.md`, ...SOURCE_EXTENSIONS.map((extension) => `${basename}${extension}`)];
+  const statement = db.prepare(
+    'SELECT path FROM notes WHERE path = ? OR path LIKE ? ORDER BY path',
+  );
+  const paths = new Set<string>();
+  for (const suffix of suffixes) {
+    for (const row of statement.all(suffix, `%/${suffix}`) as { path: string }[]) {
+      paths.add(row.path);
+    }
+  }
 
-  if (rows.length === 0) return undefined;
-  if (rows.length === 1) return { type: 'resolved', path: rows[0]!.path };
-  return { type: 'ambiguous', candidates: rows.map((row) => row.path) };
+  if (paths.size === 0) return undefined;
+  if (paths.size === 1) return { type: 'resolved', path: [...paths][0]! };
+  return { type: 'ambiguous', candidates: [...paths] };
 }
 
 export interface PreparedIndexNote {
@@ -842,6 +858,8 @@ export interface PreparedIndexNote {
   aliases?: string[];
   content: string;
   frontmatter?: Record<string, unknown>;
+  /** Structured non-Markdown provenance; absent for native Markdown notes. */
+  source?: { source: string; ext: string; extractor: string } | null;
   mtime: number;
   hash: string;
   embeddingContext?: string | null;
@@ -1007,7 +1025,7 @@ export function upsertNote(
 
         db.prepare(
           `
-      UPDATE notes SET title = ?, tags = ?, aliases = ?, content = ?, frontmatter = ?, mtime = ?, hash = ?, embedding_context = ?
+      UPDATE notes SET title = ?, tags = ?, aliases = ?, content = ?, frontmatter = ?, mtime = ?, hash = ?, embedding_context = ?, source = ?
       WHERE path = ?
     `,
         ).run(
@@ -1019,6 +1037,7 @@ export function upsertNote(
           note.mtime,
           note.hash,
           note.embeddingContext ?? null,
+          note.source ? JSON.stringify(note.source) : null,
           note.path,
         );
 
@@ -1035,8 +1054,8 @@ export function upsertNote(
         const result = db
           .prepare(
             `
-      INSERT INTO notes (path, title, tags, aliases, content, frontmatter, mtime, hash, embedding_context)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+      INSERT INTO notes (path, title, tags, aliases, content, frontmatter, mtime, hash, embedding_context, source)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     `,
           )
           .run(
@@ -1049,6 +1068,7 @@ export function upsertNote(
             note.mtime,
             note.hash,
             note.embeddingContext ?? null,
+            note.source ? JSON.stringify(note.source) : null,
           );
 
         const noteId = result.lastInsertRowid as number;
@@ -1906,7 +1926,7 @@ export function replaceActiveIndex(
     db.prepare("DELETE FROM settings WHERE key IN ('embedding_model','embedding_dim')").run();
     initVecTable(lease, target.embeddingDim);
     const insert = db.prepare(
-      'INSERT INTO notes(path,title,tags,aliases,content,frontmatter,mtime,hash,embedding_context) VALUES(?,?,?,?,?,?,?,?,?)',
+      'INSERT INTO notes(path,title,tags,aliases,content,frontmatter,mtime,hash,embedding_context,source) VALUES(?,?,?,?,?,?,?,?,?,?)',
     );
     const link = db.prepare('INSERT OR IGNORE INTO links(from_path,to_path) VALUES(?,?)');
     const markdown = db.prepare(
@@ -1926,6 +1946,7 @@ export function replaceActiveIndex(
           note.mtime,
           note.hash,
           note.embeddingContext ?? null,
+          note.source ? JSON.stringify(note.source) : null,
         ).lastInsertRowid,
       );
       replaceNoteAliases(db, id, aliases);

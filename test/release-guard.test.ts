@@ -48,11 +48,6 @@ function manifests(root: string, version: string, overrides: Record<string, unkn
       version,
       packages: { '': { name: 'example-package', version } },
     },
-    'server.json': {
-      name: 'io.github.example/project',
-      version,
-      packages: [{ registryType: 'npm', identifier: 'example-package', version }],
-    },
     ...overrides,
   };
   for (const [name, data] of Object.entries(files))
@@ -379,18 +374,6 @@ describe('release guard at GitHub API and git boundaries', () => {
   it.each([
     { 'package-lock.json': { version: '1.2.3', packages: { '': { version: '1.2.4' } } } },
     { 'package-lock.json': { version: '1.2.4', packages: { '': { version: '1.2.3' } } } },
-    {
-      'server.json': {
-        version: '1.2.3',
-        packages: [{ registryType: 'npm', identifier: 'example-package', version: '1.2.4' }],
-      },
-    },
-    {
-      'server.json': {
-        version: '1.2.4',
-        packages: [{ registryType: 'npm', identifier: 'example-package', version: '1.2.3' }],
-      },
-    },
   ])('rejects unsynchronized release manifests %# before writing a tag', async (overrides) => {
     const repo = project('1.2.4', overrides);
     const result = await run(repo.root, 'tag', '');
@@ -496,106 +479,5 @@ describe('release guard at GitHub API and git boundaries', () => {
     assert.notEqual(result.status, 0);
     assert.equal(result.outputs, '');
     assert.match(result.stderr, /tag/);
-  });
-});
-
-describe('MCP Registry recovery at HTTP and publisher process boundaries', () => {
-  function publisher(root: string, exitCode = 0) {
-    const script = path.join(root, 'fake-publisher.mjs');
-    const log = path.join(root, 'publisher.jsonl');
-    writeFileSync(
-      script,
-      `import { appendFileSync } from 'node:fs';\nappendFileSync(${JSON.stringify(log)}, JSON.stringify(process.argv.slice(2)) + '\\n');\nprocess.exit(${exitCode});\n`,
-    );
-    return {
-      env: { MCP_PUBLISHER_PATH: process.execPath, MCP_PUBLISHER_ARGS: JSON.stringify([script]) },
-      log,
-    };
-  }
-  function calls(log: string): string[][] {
-    return existsSync(log)
-      ? readFileSync(log, 'utf8')
-          .trim()
-          .split('\n')
-          .map((line) => JSON.parse(line) as string[])
-      : [];
-  }
-  it('skips an already-published identical active server version', async () => {
-    const repo = project();
-    const processFixture = publisher(repo.root);
-    const api = await apiServer(() => ({
-      data: {
-        server: {
-          name: 'io.github.example/project',
-          version: '1.2.4',
-          packages: [{ registryType: 'npm', identifier: 'example-package', version: '1.2.4' }],
-        },
-        _meta: { 'io.modelcontextprotocol.registry/official': { status: 'active' } },
-      },
-    }));
-    const result = await run(repo.root, '', api.url, processFixture.env, 'publish-release-mcp.mjs');
-    assert.equal(result.status, 0, result.stderr);
-    assert.match(result.stdout, /already published/);
-    assert.deepEqual(calls(processFixture.log), []);
-    assert.deepEqual(api.requests, [
-      '/v0.1/servers/io.github.example%2Fproject/versions/1.2.4?include_deleted=true',
-    ]);
-  });
-  it('authenticates and publishes a missing server version', async () => {
-    const repo = project();
-    const processFixture = publisher(repo.root);
-    const api = await apiServer(() => ({ status: 404, data: { title: 'Not found' } }));
-    const result = await run(repo.root, '', api.url, processFixture.env, 'publish-release-mcp.mjs');
-    assert.equal(result.status, 0, result.stderr);
-    assert.deepEqual(calls(processFixture.log), [['login', 'github-oidc'], ['publish']]);
-  });
-  it('fails closed on an unexpected registry error', async () => {
-    const repo = project();
-    const processFixture = publisher(repo.root);
-    const api = await apiServer(() => ({ status: 503, data: { title: 'Unavailable' } }));
-    const result = await run(repo.root, '', api.url, processFixture.env, 'publish-release-mcp.mjs');
-    assert.notEqual(result.status, 0);
-    assert.match(result.stderr, /503/);
-    assert.deepEqual(calls(processFixture.log), []);
-  });
-  it('rejects an existing conflicting server record rather than claiming recovery success', async () => {
-    const repo = project();
-    const processFixture = publisher(repo.root);
-    const api = await apiServer(() => ({
-      data: {
-        server: {
-          name: 'io.github.example/project',
-          version: '1.2.4',
-          packages: [{ registryType: 'npm', identifier: 'other-package', version: '1.2.4' }],
-        },
-        _meta: { 'io.modelcontextprotocol.registry/official': { status: 'active' } },
-      },
-    }));
-    const result = await run(repo.root, '', api.url, processFixture.env, 'publish-release-mcp.mjs');
-    assert.notEqual(result.status, 0);
-    assert.deepEqual(calls(processFixture.log), []);
-  });
-  it('propagates publisher authentication failure and never attempts publication', async () => {
-    const repo = project();
-    const processFixture = publisher(repo.root, 23);
-    const api = await apiServer(() => ({ status: 404, data: { title: 'Not found' } }));
-    const result = await run(repo.root, '', api.url, processFixture.env, 'publish-release-mcp.mjs');
-    assert.equal(result.status, 23);
-    assert.deepEqual(calls(processFixture.log), [['login', 'github-oidc']]);
-  });
-  it('rejects malformed publisher argument configuration before starting a process', async () => {
-    const repo = project();
-    const processFixture = publisher(repo.root);
-    const api = await apiServer(() => ({ status: 404, data: { title: 'Not found' } }));
-    const result = await run(
-      repo.root,
-      '',
-      api.url,
-      { ...processFixture.env, MCP_PUBLISHER_ARGS: '"not-an-array"' },
-      'publish-release-mcp.mjs',
-    );
-    assert.notEqual(result.status, 0);
-    assert.match(result.stderr, /MCP_PUBLISHER_ARGS.*array/);
-    assert.deepEqual(calls(processFixture.log), []);
   });
 });

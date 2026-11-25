@@ -32,9 +32,10 @@ const MATRIX: { rel: string; body: string; indexed: boolean; why: string }[] = [
   {
     rel: 'templates/t.md',
     body: '# T',
-    indexed: false,
-    why: 'OBSIDIAN_IGNORE default templates/**',
+    indexed: true,
+    why: 'beyondmd indexes Templates/ (the lowercase templates/** default was removed)',
   },
+  { rel: 'readme.txt', body: 'text', indexed: true, why: 'txt is an indexable source' },
   { rel: 'archive/old.md', body: '# Old', indexed: false, why: 'gitignored dir archive/' },
   { rel: 'keep/rescued.md', body: '# Keep', indexed: true, why: 'gitignored but include-rescued' },
   {
@@ -58,9 +59,9 @@ const MATRIX: { rel: string; body: string; indexed: boolean; why: string }[] = [
   { rel: 'wide/notes/x.md', body: '# Kept', indexed: true, why: 'include wildcard matches notes' },
 ];
 
-// Non-.md files: never indexed, and the watcher must not watch them either
+// Unsupported files: never indexed, and the watcher must not watch them either
 // (except .gitignore, handled as a documented exception below).
-const NON_MD = ['readme.txt', 'diagram.canvas'];
+const NON_MD = ['data.json', 'diagram.canvas'];
 
 const abs = (rel: string): string => path.join(vaultDir, rel);
 const toRel = (full: string): string => path.relative(vaultDir, full).split(path.sep).join('/');
@@ -149,7 +150,8 @@ describe('watcher ignored() predicate: directory & root handling', () => {
 
   it('prunes operational and ignored directories', () => {
     assert.equal(ignored(abs('.obsidian')), true, '.obsidian/ must be pruned');
-    assert.equal(ignored(abs('templates')), true, 'templates/ must be pruned');
+    assert.equal(ignored(abs('.trash')), true, '.trash/ must be pruned');
+    assert.equal(ignored(abs('templates')), false, 'templates/ is indexed, not pruned');
     assert.equal(ignored(abs('archive')), true, 'gitignored archive/ must be pruned');
     assert.equal(ignored(abs('a/cache')), true, 'blocked cache/ must be pruned');
   });

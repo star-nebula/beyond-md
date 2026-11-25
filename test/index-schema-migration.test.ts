@@ -13,7 +13,7 @@ const vault = mkdtempSync(path.join(tmpdir(), 'ohs-schema-migration-'));
 process.env.OBSIDIAN_VAULT_PATH = vault;
 const storage = await import('../src/storage/db.js');
 const rebuild = await import('../src/storage/index-rebuild.js');
-const dbPath = path.join(vault, '.obsidian-hybrid-search.db');
+const dbPath = path.join(vault, '.bmd.db');
 const originalPath = 'cafe\u0301.md';
 const original: PreparedIndexNote = {
   path: originalPath,

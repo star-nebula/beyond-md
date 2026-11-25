@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { createNoteSourceReader } from '../src/vault/note-source.js';
+import { createNoteSourceReader } from '../src/content/note-source.js';
 
 let vault: string;
 beforeEach(() => {

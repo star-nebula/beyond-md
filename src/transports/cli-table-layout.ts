@@ -3,6 +3,7 @@ const TABLE_COLUMN_SEPARATOR_WIDTH = 1;
 const MIN_PATH_WIDTH = 20;
 const MIN_SNIPPET_WIDTH = 28;
 const MIN_META_WIDTH = 16;
+const MIN_SOURCE_WIDTH = 8;
 
 interface SearchTableLayoutOptions {
   extended: boolean;
@@ -21,6 +22,7 @@ export interface SearchTableLayout {
   colWidths: number[];
   pathColumnIndex: number;
   pathColumnWidth: number;
+  sourceColumnIndex?: number;
   snippetColumnIndex?: number;
   snippetColumnWidth?: number;
 }
@@ -248,39 +250,41 @@ export function getSearchTableLayout({
   }
 
   if (extended && hasSnippets) {
-    const fixed = 7;
+    const fixed = 7 + MIN_SOURCE_WIDTH;
     const flexible = distributeFlexibleWidths(
-      getAvailableFlexibleWidth(terminalColumns, 4, fixed, 38 + 20 + 47),
+      getAvailableFlexibleWidth(terminalColumns, 5, fixed, 38 + 20 + 47),
       [
         { min: MIN_PATH_WIDTH, preferred: 38, weight: 1.5 },
         { min: MIN_META_WIDTH, preferred: 20, weight: 0.8 },
         { min: MIN_SNIPPET_WIDTH, preferred: 47, weight: 1.7 },
       ],
     );
-    const colWidths = [7, ...flexible];
+    const colWidths = [7, flexible[0]!, MIN_SOURCE_WIDTH, flexible[1]!, flexible[2]!];
     return {
       colWidths,
       pathColumnIndex: 1,
       pathColumnWidth: colWidths[1]!,
-      snippetColumnIndex: 3,
-      snippetColumnWidth: colWidths[3]!,
+      sourceColumnIndex: 2,
+      snippetColumnIndex: 4,
+      snippetColumnWidth: colWidths[4]!,
     };
   }
 
   if (extended) {
-    const fixed = 7;
+    const fixed = 7 + MIN_SOURCE_WIDTH;
     const flexible = distributeFlexibleWidths(
-      getAvailableFlexibleWidth(terminalColumns, 3, fixed, 50 + 25),
+      getAvailableFlexibleWidth(terminalColumns, 4, fixed, 50 + 25),
       [
         { min: MIN_PATH_WIDTH, preferred: 50, weight: 1.6 },
         { min: MIN_META_WIDTH, preferred: 25, weight: 1.0 },
       ],
     );
-    const colWidths = [7, ...flexible];
+    const colWidths = [7, flexible[0]!, MIN_SOURCE_WIDTH, flexible[1]!];
     return {
       colWidths,
       pathColumnIndex: 1,
       pathColumnWidth: colWidths[1]!,
+      sourceColumnIndex: 2,
     };
   }
 

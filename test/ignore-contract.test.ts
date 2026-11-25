@@ -298,9 +298,14 @@ describe('C1 – ignore pattern semantics', () => {
 describe('C2 – every advertised pattern can match something', () => {
   const EXAMPLES: Record<string, string> = {
     '.obsidian/**': '.obsidian/plugins/x/data.md',
+    '.trash/**': '.trash/old.md',
+    '.raw_sessions/**': '.raw_sessions/session.json',
+    '.sync_temp_dir/**': '.sync_temp_dir/staged.md',
+    '**/__pycache__/**': 'Memory/app/__pycache__/cache.md',
     'templates/**': 'templates/daily.md',
     'folder/**': 'folder/sub/note.md',
     '*.canvas': 'boards/plan.canvas',
+    '.bmd.db*': '.bmd.db',
     'exact/path.md': 'exact/path.md',
     '**/node_modules/**': 'Memory/app/node_modules/pkg/README.md',
   };
@@ -1042,7 +1047,7 @@ describe('issue #55 – index entry points and saved-version migration', () => {
     const signature = getDb()
       .prepare("SELECT value FROM settings WHERE key = 'ignore_state_signature'")
       .get() as { value: string };
-    assert.equal((JSON.parse(signature.value) as { matcherVersion: number }).matcherVersion, 4);
+    assert.equal((JSON.parse(signature.value) as { matcherVersion: number }).matcherVersion, 5);
 
     const result = await indexVaultSync();
     assert.deepEqual(result.errors, []);

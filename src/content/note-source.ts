@@ -1,5 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
+import { readCachedDocumentText } from '../content/document-source.js';
+import { isDocumentSource } from '../content/source-formats.js';
 
 interface NoteSourceReader {
   read(notePath: string): string | null;
@@ -74,6 +76,16 @@ export function createNoteSourceReader(vaultPath: string): NoteSourceReader {
 
   return {
     read(notePath) {
+      if (isDocumentSource(notePath)) {
+        // Never decode a PDF/video as UTF-8. The extraction cache is the source of
+        // truth; callers fall back to the indexed body when it is missing.
+        let cached = readCachedDocumentText(path.join(vaultPath, notePath));
+        if (cached === null) {
+          const resolved = resolveSource(notePath);
+          if (resolved !== null) cached = readCachedDocumentText(resolved);
+        }
+        return cached;
+      }
       let raw = readFile(path.join(vaultPath, notePath), notePath);
       if (raw === null) {
         const resolved = resolveSource(notePath);

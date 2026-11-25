@@ -44,7 +44,7 @@ it('accepts exact corpus bytes, ignores DB artifacts, and rejects changed, extra
   try {
     writeFileSync(path.join(root, 'Hello.md'), 'hello\n');
     expect(matchesCorpus(root, expected)).toBe(true);
-    writeFileSync(path.join(root, '.obsidian-hybrid-search.db'), 'derived index');
+    writeFileSync(path.join(root, '.bmd.db'), 'derived index');
     expect(matchesCorpus(root, expected)).toBe(true);
     writeFileSync(path.join(root, 'Extra.md'), 'hello\n');
     expect(matchesCorpus(root, expected)).toBe(false);

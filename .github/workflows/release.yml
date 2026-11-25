@@ -46,7 +46,7 @@ jobs:
       - name: Preserve trusted release tools
         run: |
           mkdir -p "$RUNNER_TEMP/release-tools"
-          cp scripts/release-guard.mjs scripts/publish-release-npm.mjs scripts/publish-release-mcp.mjs "$RUNNER_TEMP/release-tools/"
+          cp scripts/release-guard.mjs scripts/publish-release-npm.mjs "$RUNNER_TEMP/release-tools/"
 
       - name: Verify release tag and trusted CI
         id: release-tag
@@ -83,13 +83,6 @@ jobs:
         run: node "$RUNNER_TEMP/release-tools/publish-release-npm.mjs"
         env:
           NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
-
-      - name: Install mcp-publisher
-        run: |
-          curl --fail --silent --show-error --location "https://github.com/modelcontextprotocol/registry/releases/latest/download/mcp-publisher_$(uname -s | tr '[:upper:]' '[:lower:]')_$(uname -m | sed 's/x86_64/amd64/;s/aarch64/arm64/').tar.gz" | tar xz mcp-publisher
-
-      - name: Publish to MCP Registry
-        run: node "$RUNNER_TEMP/release-tools/publish-release-mcp.mjs"
 
       - name: Create GitHub Release
         uses: softprops/action-gh-release@v3

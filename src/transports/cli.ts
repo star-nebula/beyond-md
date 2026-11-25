@@ -6,6 +6,9 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 import pc from 'picocolors';
+import { parse as parseYaml } from 'yaml';
+import { readCachedDocumentText } from '../content/document-source.js';
+import { isDocumentSource } from '../content/source-formats.js';
 import { parseCliIntegerOption, parseCliNumberOption } from '../contracts/boundary-validation.js';
 import { getChunkPolicyStatus, getIndexContextLength } from '../indexing/chunk-policy.js';
 import { createIndexService, openIndexDatabase } from '../indexing/index-service.js';
@@ -14,16 +17,26 @@ import { activeModelName, primeEmbeddingDim } from '../inference/embedder.js';
 import { MAX_CPU_THREADS, saveCpuThreads } from '../inference/inference-settings.js';
 import { enableModelDownloadProgress } from '../inference/model-download-progress.js';
 import { config } from '../runtime/config.js';
+import { probeCorpus } from '../search/probe.js';
 import { isAmbiguousNotePathError, readNotes, search } from '../search/searcher.js';
 import {
   applyDbConfigDefaults,
   closeDb,
   getFailedChunks,
+  getNoteByPath,
   getNotesNeedingRepair,
   getStats,
   getStoredEmbeddingDim,
   getStoredModel,
 } from '../storage/db.js';
+import { noteContentsByPath } from '../storage/note-contents.js';
+import { projectContext, projectIndex } from '../vault/projects.js';
+import {
+  checkSingleFileRead,
+  isDeniedPath,
+  isExplicitOnlyPath,
+  TEXT_SUFFIXES,
+} from '../vault/read-policy.js';
 import { discoverConfig } from '../vault/vault-config.js';
 import {
   formatSnippetForTable,
@@ -31,11 +44,7 @@ import {
   truncatePathMiddle,
   wrapPathForTable,
 } from './cli-table-layout.js';
-import { runHttpMcpServerCli } from './mcp-http-server.js';
-import { runStdioMcpServer } from './mcp-stdio-server.js';
-import { ensureMcpServer, formatMcpInfo, getMcpStatus, stopMcpServer } from './mcp-supervisor.js';
 import { buildStatusPayload } from './status-payload.js';
-import { handleStdioLine } from './stdio-server.js';
 
 const execAsync = promisify(exec);
 
@@ -59,9 +68,9 @@ function readPackageVersion(): string {
 
 const version = readPackageVersion();
 
-function failCliValidation(err: unknown): never {
+function failCliValidation(err: unknown, code = 1): never {
   console.error('Error:', err instanceof Error ? err.message : String(err));
-  process.exit(1);
+  process.exit(code);
 }
 
 function failAmbiguousPath(err: unknown): boolean {
@@ -71,30 +80,7 @@ function failAmbiguousPath(err: unknown): boolean {
     console.error(`  ${index + 1}. ${candidate}`);
   });
   console.error('Use full path to disambiguate');
-  process.exit(1);
-}
-
-function collectOption(value: string, previous: string[]): string[] {
-  return [...previous, value];
-}
-
-function parseAllowedHostsEnv(value: string | undefined): string[] {
-  return (value ?? '')
-    .split(',')
-    .map((host) => host.trim())
-    .filter((host) => host.length > 0);
-}
-
-function normalizeCliAllowedHosts(hosts: readonly string[]): string[] {
-  const seen = new Set<string>();
-  const normalized: string[] = [];
-  for (const host of hosts) {
-    const value = host.trim();
-    if (!value || seen.has(value)) continue;
-    seen.add(value);
-    normalized.push(value);
-  }
-  return normalized;
+  process.exit(2);
 }
 
 /** Truncate text at a word boundary, appending '...' if cut */
@@ -151,6 +137,10 @@ interface SearchOpts {
   onlyAbsolutePaths?: boolean;
   rerank?: boolean;
   anchors?: boolean;
+  probe?: boolean;
+  brief?: boolean;
+  type?: string;
+  category?: string;
 }
 
 interface ReindexOpts {
@@ -207,16 +197,6 @@ async function reindexFailedNotes(): Promise<void> {
   }
 }
 
-interface ServeOpts {
-  stdio?: boolean;
-  http?: boolean;
-  host: string;
-  port: string;
-  allowedHost?: string[];
-  allowAnyHost?: boolean;
-  foreground?: boolean;
-}
-
 const cliIndexer = createIndexService();
 async function init(): Promise<void> {
   await openIndexDatabase();
@@ -247,6 +227,36 @@ function colorScore(score: number): string {
   if (score >= 0.5) return pc.yellow(s);
   if (score >= 0.2) return s;
   return pc.blackBright(s);
+}
+
+function frontmatterText(value: unknown): string {
+  if (typeof value === 'string') return value;
+  if (typeof value === 'number' || typeof value === 'boolean') return String(value);
+  if (Array.isArray(value)) return value.map(frontmatterText).filter(Boolean).join(' ');
+  return '';
+}
+
+/** --type / --category map onto indexed frontmatter, mirroring vault_read knowledge. */
+function filterResultsByFrontmatter<T extends { path: string }>(
+  results: T[],
+  type: string | undefined,
+  category: string | undefined,
+): T[] {
+  return results.filter((result) => {
+    const row = getNoteByPath(result.path);
+    if (!row) return false;
+    let frontmatter: Record<string, unknown> = {};
+    try {
+      const parsed: unknown = parseYaml(row.frontmatter);
+      if (parsed && typeof parsed === 'object') frontmatter = parsed as Record<string, unknown>;
+    } catch {
+      frontmatter = {};
+    }
+    if (type !== undefined && frontmatterText(frontmatter.type) !== type) return false;
+    if (category !== undefined && !frontmatterText(frontmatter.category).includes(category))
+      return false;
+    return true;
+  });
 }
 
 /** Format tags and aliases into a single TAGS/ALIASES cell for --extended output. */
@@ -306,6 +316,7 @@ function printSearchTable(
     heads.push('SCORE');
   }
   heads.push('PATH');
+  if (extended) heads.push('SOURCE');
 
   if (extended && hasSnippets) heads.push('TAGS/ALIASES', 'SNIPPET');
   else if (extended) heads.push('TAGS/ALIASES');
@@ -326,6 +337,7 @@ function printSearchTable(
         ? wrapPathForTable(r.path, layout.pathColumnWidth - 2)
         : truncatePathMiddle(r.path, layout.pathColumnWidth - 2),
     );
+    if (extended) row.push(r.source);
     if (extended && hasSnippets) {
       row.push(
         formatMeta(r),
@@ -341,50 +353,18 @@ function printSearchTable(
   console.log(table.toString());
 }
 
-async function fetchUpdateStatus(): Promise<
-  | { state: 'up_to_date' }
-  | { state: 'update_available'; latestVersion: string }
-  | { state: 'offline' }
-> {
-  try {
-    const signal = AbortSignal.timeout(3000);
-    const res = await fetch('https://registry.npmjs.org/obsidian-hybrid-search/latest', { signal });
-    if (!res.ok) return { state: 'offline' };
-    const data = (await res.json()) as { version: string };
-    return data.version !== version
-      ? { state: 'update_available', latestVersion: data.version }
-      : { state: 'up_to_date' };
-  } catch {
-    return { state: 'offline' };
-  }
-}
-
 /**
  * Name the CLI was invoked as, so help and usage match the binary the user typed.
  * Falls back to the canonical name for anything else (`tsx src/cli.ts`, custom symlinks).
  */
-function invokedName(): string {
-  const entry = process.argv[1];
-  if (!entry) return 'obsidian-hybrid-search';
-  const base = path.basename(entry).replace(/\.[cm]?[jt]s$/, '');
-  return base === 'ohs' ? 'ohs' : 'obsidian-hybrid-search';
-}
-
 const program = new Command()
-  .name(invokedName())
-  .description('Hybrid search for your Obsidian vault')
+  .name('bmd')
+  .description('Hybrid search over a vault of Markdown and documents (beyondmd)')
   .version(version)
-  .option(
-    '--db <path>',
-    'Path to .obsidian-hybrid-search.db (auto-discovered from CWD by default)',
-  );
+  .option('--db <path>', 'Path to .bmd.db (auto-discovered from CWD by default)');
 
 // eslint-disable-next-line @typescript-eslint/require-await
 program.hook('preAction', async (_thisCommand, actionCommand) => {
-  const isServeCommand =
-    actionCommand.name() === 'serve' || actionCommand.parent?.name() === 'serve';
-  if (isServeCommand) return;
-
   const opts = program.opts<{ db?: string }>();
   discoverConfig(opts.db);
   const output = actionCommand.opts<{
@@ -399,13 +379,6 @@ program.hook('preAction', async (_thisCommand, actionCommand) => {
     enableModelDownloadProgress();
   }
 });
-
-program
-  .command('mcp')
-  .description('Start the MCP server over stdio')
-  .action(async () => {
-    await runStdioMcpServer();
-  });
 
 program
   .command('search [queries...]', { isDefault: true })
@@ -478,6 +451,13 @@ program
     '--anchors',
     'Include previewAnchors (headingPath, matchText, charStart/charEnd) in JSON output',
   )
+  .option(
+    '--probe',
+    'Report whether the original query string appears anywhere in the vault (phrase_notes / corpus_notes)',
+  )
+  .option('--brief', 'With --probe, omit the phrase-presence judgement and return only the hits')
+  .option('--type <type>', 'Filter results by frontmatter type (knowledge notes)')
+  .option('--category <category>', 'Filter results by frontmatter category substring')
   .action(async (queries: string[], opts: SearchOpts) => {
     const effectiveInput = opts.path ?? queries[0];
     const frontmatterFilters = [...opts.frontmatter, ...opts.prop];
@@ -490,6 +470,7 @@ program
     }
 
     const isFilterOnlyMode = !effectiveInput && !opts.path;
+    const exactFulltext = opts.mode === 'fulltext' && !isFilterOnlyMode;
     // No explicit --limit in filter-only mode → 0 (return all). Otherwise use the specified value or default 10.
     let parsedLimit: number;
     let threshold: number;
@@ -517,7 +498,7 @@ program
         throw new Error('Invalid --link-type: expected wiki, markdown, or all');
       }
     } catch (err) {
-      failCliValidation(err);
+      failCliValidation(err, 2);
     }
 
     await init();
@@ -527,7 +508,7 @@ program
       results = await search(effectiveInput ?? '', {
         mode: opts.mode,
         scope: scopeFilters.length > 0 ? scopeFilters : undefined,
-        limit: parsedLimit,
+        limit: exactFulltext ? 0 : parsedLimit,
         threshold,
         tag: opts.tag.length > 0 ? opts.tag : undefined,
         frontmatter: frontmatterFilters.length > 0 ? frontmatterFilters : undefined,
@@ -546,50 +527,91 @@ program
       throw err;
     }
 
-    if (opts.json) {
-      console.log(JSON.stringify(results, null, 2));
-      return;
+    if (opts.type !== undefined || opts.category !== undefined) {
+      results = filterResultsByFrontmatter(results, opts.type, opts.category);
+    }
+    if (opts.mode === 'fulltext' && !isFilterOnlyMode) {
+      results = filterFulltextPhrase(results, effectiveInput ?? '');
+      if (parsedLimit > 0) results = results.slice(0, parsedLimit);
     }
 
-    if (opts.onlyPaths) {
-      for (const r of results) {
-        console.log(r.path);
-      }
-      return;
-    }
-
-    if (opts.onlyAbsolutePaths) {
-      for (const r of results) {
-        console.log(path.join(config.vaultPath, r.path));
-      }
-      return;
-    }
-
-    if (results.length === 0) {
-      console.log('No results found.');
-      return;
-    }
-
-    if (opts.related) {
-      printRelatedTable(results, opts.extended ?? false);
-      if (opts.open) {
-        await openInObsidian(
-          config.vaultPath,
-          results.map((r) => r.path),
-        );
-      }
-      return;
-    }
-
-    printSearchTable(results, opts.extended ?? false, isFilterOnlyMode);
-
-    if (opts.open) {
-      await openInObsidian(
-        config.vaultPath,
-        results.map((r) => r.path),
-      );
-    }
+    await emitSearchResults(results, opts, effectiveInput ?? '', isFilterOnlyMode);
   });
+
+/**
+ * Fulltext mode is BM25 over tokens, so a multi-word query can return notes that
+ * only contain part of it. The CLI contract is stricter: `--mode fulltext` keeps
+ * only notes whose stored body contains the literal query, ignoring whitespace
+ * differences introduced by extraction.
+ */
+function filterFulltextPhrase(
+  results: Awaited<ReturnType<typeof search>>,
+  query: string,
+): Awaited<ReturnType<typeof search>> {
+  const needle = query.replace(/\s+/g, '').toLowerCase();
+  if (needle === '') return results;
+  const contents = noteContentsByPath(results.map((result) => result.path));
+  return results.filter((result) => {
+    const body = contents.get(result.path);
+    return (body ?? '').replace(/\s+/g, '').toLowerCase().includes(needle);
+  });
+}
+
+/** Emit one search outcome: probe report, machine formats, tables, or Obsidian handoff. */
+async function emitSearchResults(
+  results: Awaited<ReturnType<typeof search>>,
+  opts: SearchOpts,
+  query: string,
+  isFilterOnlyMode: boolean,
+): Promise<void> {
+  if (opts.probe === true && opts.brief !== true) {
+    const report = probeCorpus(query, results.length);
+    console.log(JSON.stringify({ query, hits: results, ...report }, null, 2));
+    if (results.length === 0) process.exitCode = 1;
+    return;
+  }
+
+  if (opts.json) {
+    console.log(JSON.stringify(results, null, 2));
+    if (results.length === 0) process.exitCode = 1;
+    return;
+  }
+
+  if (opts.onlyPaths) {
+    for (const r of results) {
+      console.log(r.path);
+    }
+    if (results.length === 0) process.exitCode = 1;
+    return;
+  }
+
+  if (opts.onlyAbsolutePaths) {
+    for (const r of results) {
+      console.log(path.join(config.vaultPath, r.path));
+    }
+    if (results.length === 0) process.exitCode = 1;
+    return;
+  }
+
+  if (results.length === 0) {
+    console.log('No results found.');
+    process.exitCode = 1;
+    return;
+  }
+
+  if (opts.related) {
+    printRelatedTable(results, opts.extended ?? false);
+  } else {
+    printSearchTable(results, opts.extended ?? false, isFilterOnlyMode);
+  }
+
+  if (opts.open) {
+    await openInObsidian(
+      config.vaultPath,
+      results.map((r) => r.path),
+    );
+  }
+}
 
 program
   .command('reindex [path]')
@@ -637,19 +659,11 @@ program
   .option('--recent', 'Include recent activity log')
   .option('--errors', 'Include list of chunks that failed to embed')
   .action(async (opts: { recent?: boolean; errors?: boolean }) => {
-    const [, updateInfo] = await Promise.all([init(), fetchUpdateStatus()]);
+    await init();
     const contextLength = await getIndexContextLength();
     const output: Record<string, unknown> = {
       vault: config.vaultPath,
       ...buildStatusPayload({ contextLength, version }),
-      ...(updateInfo.state === 'update_available'
-        ? {
-            latest_version: updateInfo.latestVersion,
-            update_command: 'npm install -g obsidian-hybrid-search',
-          }
-        : updateInfo.state === 'offline'
-          ? { version_check: 'offline' }
-          : {}),
     };
     if (opts.recent) {
       output.recent_activity = getStats().recentActivity;
@@ -667,23 +681,154 @@ program
     }
   });
 
+function failRead(error: string): void {
+  console.log(JSON.stringify({ ok: false, error }));
+  process.exitCode = 2;
+}
+
 function readRaw(paths: string[]): void {
   const multi = paths.length > 1;
   for (const notePath of paths) {
+    const denied = isDeniedPath(notePath);
+    if (denied) {
+      failRead(`layer is not readable through this interface: ${notePath.split(/[\\/]/)[0]}`);
+      continue;
+    }
     const fullPath = path.join(config.vaultPath, notePath);
     if (multi) {
       const header = `── ${notePath} `;
       const line = header + '─'.repeat(Math.max(0, 72 - header.length));
       console.log(`\n${line}\n`);
     }
+    if (isDocumentSource(notePath)) {
+      const extracted = readCachedDocumentText(fullPath);
+      if (extracted === null) {
+        failRead(`no extracted text for ${notePath}; run bmd reindex first`);
+        continue;
+      }
+      process.stdout.write(extracted);
+      if (!extracted.endsWith('\n')) process.stdout.write('\n');
+      continue;
+    }
     if (!existsSync(fullPath)) {
-      process.stderr.write(`Note "${notePath}" not found.\n`);
-      process.exitCode = 1;
+      failRead(`file not found: ${notePath}`);
       continue;
     }
     const raw = readFileSync(fullPath, 'utf-8');
     process.stdout.write(raw);
     if (!raw.endsWith('\n')) process.stdout.write('\n');
+  }
+}
+
+interface RawResource {
+  path: string;
+  bytes: number;
+  content: string;
+}
+
+interface RawCollection {
+  resources: Map<string, RawResource>;
+  failures: Map<string, string>;
+}
+
+function isTextPath(relativePath: string): boolean {
+  return TEXT_SUFFIXES.has(path.extname(relativePath).toLowerCase());
+}
+
+/** Explicit-only raw layers are verbatim; unindexed text files fall back to disk. */
+function collectRawResources(
+  paths: string[],
+  results: ReturnType<typeof readNotes>,
+  snippetLength: number | undefined,
+): RawCollection {
+  const resources = new Map<string, RawResource>();
+  const failures = new Map<string, string>();
+  for (const [index, result] of results.entries()) {
+    const inputPath = paths[index]!;
+    const explicit = isExplicitOnlyPath(inputPath);
+    if (!explicit && result.found) continue;
+    const policy = checkSingleFileRead(config.vaultPath, inputPath);
+    if (!policy.ok) {
+      if (!explicit) continue;
+      // Indexed non-text documents cannot be read as raw text; their extracted
+      // body is the intended representation.
+      if (result.found && !isTextPath(inputPath)) continue;
+      failures.set(result.path, policy.error);
+      continue;
+    }
+    let content = readFileSync(policy.absolutePath, 'utf8');
+    if (snippetLength !== undefined && content.length > snippetLength)
+      content = content.slice(0, snippetLength);
+    resources.set(result.path, { path: policy.relativePath, bytes: policy.bytes, content });
+  }
+  return { resources, failures };
+}
+
+function emitReadJson(
+  results: ReturnType<typeof readNotes>,
+  collection: RawCollection,
+  paths: string[],
+): void {
+  const { resources, failures } = collection;
+  if (results.length === 1 && failures.has(results[0]!.path)) {
+    failRead(failures.get(results[0]!.path)!);
+    return;
+  }
+  if (results.length === 1 && resources.has(results[0]!.path)) {
+    console.log(
+      JSON.stringify(
+        {
+          ...resources.get(results[0]!.path)!,
+          note: 'Raw source layers are read-only pointers; do not copy their body into Knowledge or Memory.',
+        },
+        null,
+        2,
+      ),
+    );
+    return;
+  }
+  if (results.length === 1 && !results[0]!.found) {
+    failRead(`file not found in the index or the readable layers: ${paths[0]}`);
+    return;
+  }
+  const output = results.map((result) => {
+    const error = failures.get(result.path);
+    return error === undefined
+      ? result
+      : { path: result.path, found: false as const, suggestions: [], error };
+  });
+  console.log(JSON.stringify(output, null, 2));
+  if (output.some((result) => !result.found && !resources.has(result.path))) process.exitCode = 2;
+}
+
+function emitReadText(results: ReturnType<typeof readNotes>, collection: RawCollection): void {
+  const { resources, failures } = collection;
+  const multi = results.length > 1;
+  for (const r of results) {
+    if (multi) {
+      const header = `── ${r.path} `;
+      const line = header + '─'.repeat(Math.max(0, 72 - header.length));
+      console.log(`\n${line}\n`);
+    }
+    const failure = failures.get(r.path);
+    if (failure !== undefined) {
+      console.log(`Error: ${failure}`);
+      process.exitCode = 2;
+      continue;
+    }
+    const resource = resources.get(r.path);
+    if (r.found || resource) {
+      const content = resource?.content ?? (r.found ? r.content : '');
+      process.stdout.write(content);
+      if (!content.endsWith('\n')) process.stdout.write('\n');
+      continue;
+    }
+    console.log(multi ? 'Not found.' : `Note "${r.path}" not found.`);
+    if (r.suggestions.length > 0) {
+      console.log('Did you mean:');
+      for (const s of r.suggestions) console.log(`  · ${s}`);
+    }
+    process.exitCode = 2;
   }
 }
 
@@ -714,208 +859,78 @@ program
         failCliValidation(err);
       }
 
+      for (const notePath of paths) {
+        if (isDeniedPath(notePath)) {
+          failRead(
+            `layer is not readable through this interface: ${notePath.split(/[\\/]/)[0] ?? ''}`,
+          );
+          return;
+        }
+      }
+
       await init();
 
       const results = readNotes(paths, {
         snippetLength,
         related: opts.related,
       });
+      const collection = collectRawResources(paths, results, snippetLength);
 
-      if (opts.json) {
-        console.log(JSON.stringify(results, null, 2));
-        return;
-      }
-
-      const multi = results.length > 1;
-      for (const r of results) {
-        if (multi) {
-          const header = `── ${r.path} `;
-          const line = header + '─'.repeat(Math.max(0, 72 - header.length));
-          console.log(`\n${line}\n`);
-        }
-        if (!r.found) {
-          console.log(multi ? 'Not found.' : `Note "${r.path}" not found.`);
-          if (r.suggestions.length > 0) {
-            console.log('Did you mean:');
-            for (const s of r.suggestions) {
-              console.log(`  · ${s}`);
-            }
-          }
-          continue;
-        }
-        process.stdout.write(r.content);
-        if (!r.content.endsWith('\n')) process.stdout.write('\n');
-      }
+      if (opts.json) emitReadJson(results, collection, paths);
+      else emitReadText(results, collection);
     },
   );
 
-const serveCommand = program
-  .command('serve')
-  .description('Start a persistent search server')
-  .option('--stdio', 'Use Obsidian plugin JSON-lines IPC over stdin/stdout')
-  .option('--http', 'Use MCP Streamable HTTP transport (default)')
-  .option('--host <host>', 'Host for HTTP MCP server', '127.0.0.1')
-  .option('--port <port>', 'Port for HTTP MCP server', '3939')
-  .option(
-    '--allowed-host <host>',
-    'Additional allowed HTTP Host header for MCP clients; repeat for multiple hosts',
-    collectOption,
-    [],
-  )
-  .option('--allow-any-host', 'Allow any HTTP Host header by disabling DNS rebinding protection')
-  .option('--foreground', 'Run HTTP MCP server in the foreground')
-  .action(async (opts: ServeOpts) => {
-    const explicitHttp = serveCommand.getOptionValueSource('http') === 'cli';
-    const explicitHost = serveCommand.getOptionValueSource('host') === 'cli';
-    const explicitPort = serveCommand.getOptionValueSource('port') === 'cli';
-    const explicitAllowedHost = serveCommand.getOptionValueSource('allowedHost') === 'cli';
-    const explicitAllowAnyHost = serveCommand.getOptionValueSource('allowAnyHost') === 'cli';
-    if (
-      opts.stdio &&
-      (explicitHttp ||
-        opts.foreground ||
-        explicitHost ||
-        explicitPort ||
-        explicitAllowedHost ||
-        explicitAllowAnyHost)
-    ) {
-      console.error(
-        'Error: --stdio is mutually exclusive with --http, --foreground, --host, --port, --allowed-host, and --allow-any-host',
-      );
-      process.exit(1);
-    }
-
-    discoverConfig(program.opts<{ db?: string }>().db);
-
-    if (opts.stdio) {
-      await init();
-
-      cliIndexer.start();
-
-      process.stdout.write(JSON.stringify({ ready: true }) + '\n');
-
-      const { createInterface } = await import('node:readline');
-      const rl = createInterface({ input: process.stdin, crlfDelay: Infinity });
-
-      let closing = false;
-      const cleanup = () => {
-        if (closing) return;
-        closing = true;
-        void cliIndexer.close().finally(() => {
-          closeDb();
-          process.exit(0);
-        });
-      };
-      process.on('SIGTERM', cleanup);
-      process.on('SIGINT', cleanup);
-
-      rl.on('close', cleanup);
-      rl.on('end', cleanup);
-
-      for await (const line of rl) {
-        // Fire-and-forget: process each request concurrently so that a slow in-flight
-        // search (e.g. embedding API call) does not block reading and starting the next
-        // one.  Responses carry their own `id` field so the plugin dispatches them
-        // correctly regardless of arrival order.
-        void handleStdioLine(
-          line,
-          search,
-          (s) => process.stdout.write(s + '\n'),
-          async () => {
-            const contextLength = await getIndexContextLength();
-            reportChunkPolicyNotice(contextLength);
-            return buildStatusPayload({ contextLength, version });
-          },
-        );
+program
+  .command('watch')
+  .description('Index continuously and watch the vault for changes (Ctrl-C to stop)')
+  .option('--debounce <ms>', 'Milliseconds to wait after a file change (default: 2000)')
+  .action(async (opts: { debounce?: string }) => {
+    if (opts.debounce !== undefined) {
+      try {
+        config.debounce = parseCliIntegerOption('--debounce', opts.debounce, { min: 0 });
+      } catch (err) {
+        failCliValidation(err);
       }
-      return;
     }
-
-    let port: number;
-    try {
-      port = parseCliIntegerOption('--port', opts.port, { min: 1, max: 65535 });
-    } catch {
-      failCliValidation(new Error('--port must be an integer between 1 and 65535'));
-    }
-
-    try {
-      const allowedHosts = normalizeCliAllowedHosts([
-        ...parseAllowedHostsEnv(process.env.OBSIDIAN_MCP_ALLOWED_HOSTS),
-        ...(opts.allowedHost ?? []),
-      ]);
-      if (opts.foreground) {
-        await runHttpMcpServerCli({
-          host: opts.host,
-          port,
-          allowedHosts,
-          allowAnyHost: opts.allowAnyHost === true,
-        });
-        return;
-      }
-
-      const result = await ensureMcpServer({
-        host: opts.host,
-        port,
-        allowedHosts,
-        allowAnyHost: opts.allowAnyHost === true,
+    await init();
+    cliIndexer.start();
+    let closing = false;
+    const stop = () => {
+      if (closing) return;
+      closing = true;
+      void cliIndexer.close().finally(() => {
+        closeDb();
+        process.exit(0);
       });
-      console.log(formatMcpInfo(result.state, result.started));
-    } catch (err) {
-      console.error('Error:', err instanceof Error ? err.message : String(err));
-      process.exit(1);
-    }
-  });
-
-function validateServeManagementOptions(commandName: 'status' | 'stop'): void {
-  const explicitStdio = serveCommand.getOptionValueSource('stdio') === 'cli';
-  const explicitHttp = serveCommand.getOptionValueSource('http') === 'cli';
-  const explicitHost = serveCommand.getOptionValueSource('host') === 'cli';
-  const explicitPort = serveCommand.getOptionValueSource('port') === 'cli';
-  const explicitForeground = serveCommand.getOptionValueSource('foreground') === 'cli';
-  const explicitAllowedHost = serveCommand.getOptionValueSource('allowedHost') === 'cli';
-  const explicitAllowAnyHost = serveCommand.getOptionValueSource('allowAnyHost') === 'cli';
-  if (
-    explicitStdio ||
-    explicitHttp ||
-    explicitForeground ||
-    explicitHost ||
-    explicitPort ||
-    explicitAllowedHost ||
-    explicitAllowAnyHost
-  ) {
-    console.error(
-      `Error: serve ${commandName} cannot be combined with --stdio, --http, --foreground, --host, --port, --allowed-host, or --allow-any-host`,
+    };
+    process.on('SIGINT', stop);
+    process.on('SIGTERM', stop);
+    process.stderr.write(
+      `Watching ${config.vaultPath} (debounce ${config.debounce}ms). Ctrl-C to stop.\n`,
     );
-    process.exit(1);
-  }
-}
-
-serveCommand
-  .command('status')
-  .description('Show HTTP MCP server status')
-  .action(async () => {
-    validateServeManagementOptions('status');
-    const state = await getMcpStatus();
-    if (state === null) {
-      console.log('Obsidian Hybrid Search MCP server is not running');
-      return;
-    }
-    console.log(formatMcpInfo(state, false));
+    await new Promise<void>(() => undefined);
   });
 
-serveCommand
-  .command('stop')
-  .description('Stop the HTTP MCP server')
-  .action(async () => {
-    validateServeManagementOptions('stop');
-    if (await stopMcpServer()) {
-      console.log('Obsidian Hybrid Search MCP server stopped');
-      return;
+program
+  .command('projects')
+  .description('List projects from Memory/facts/projects (replaces vault_read.py projects)')
+  .action(() => {
+    console.log(JSON.stringify(projectIndex(config.vaultPath), null, 2));
+  });
+
+program
+  .command('project <projectId>')
+  .description('Read one project context (replaces vault_read.py project)')
+  .action((projectId: string) => {
+    try {
+      console.log(JSON.stringify(projectContext(config.vaultPath, projectId), null, 2));
+    } catch (error) {
+      failRead(error instanceof Error ? error.message : String(error));
     }
-    console.log('Obsidian Hybrid Search MCP server is not running');
   });
 
 program.parseAsync(process.argv).catch((err) => {
   console.error('Error:', err instanceof Error ? err.message : String(err));
-  process.exit(1);
+  process.exit(2);
 });

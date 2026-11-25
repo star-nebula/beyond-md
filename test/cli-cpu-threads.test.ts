@@ -70,7 +70,7 @@ it.each(['-1', '1.5', 'abc', '2147483648'])(
     assert.equal(result.status, 1);
     assert.match(result.stderr, /Invalid --threads/);
     assert.equal(fs.existsSync(preference()), false);
-    assert.equal(fs.existsSync(path.join(vault, '.obsidian-hybrid-search.db')), false);
+    assert.equal(fs.existsSync(path.join(vault, '.bmd.db')), false);
   },
 );
 
@@ -100,7 +100,7 @@ it('fails on explicit persistence error before indexing', () => {
   const result = run(['reindex', '--threads', '2']);
   assert.equal(result.status, 1);
   assert.match(result.stderr, /Error:|ENOTDIR|EEXIST/);
-  assert.equal(fs.existsSync(path.join(vault, '.obsidian-hybrid-search.db')), false);
+  assert.equal(fs.existsSync(path.join(vault, '.bmd.db')), false);
 });
 
 it.each([

@@ -17,7 +17,7 @@ import { fileURLToPath } from 'node:url';
 import { smokeProcess } from './smoke-process.mjs';
 
 const PROJECT_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-const PACKAGE_NAME = 'obsidian-hybrid-search';
+const PACKAGE_NAME = 'beyond-md';
 const INSTALL_INSTANCE_FILE = '.obsidian-hybrid-search-install-instance';
 const ATTEMPT_MARKER_PREFIX = 'abi-heal-attempted-better-sqlite3-';
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -53,7 +53,7 @@ function run(command, args, options = {}) {
       if (!/^npm warn install-scripts[ \t]{2,}\S/.test(line)) continue;
       assert.match(
         line,
-        /^npm warn install-scripts[ \t]+(?:obsidian-hybrid-search@\S+ \(prepare: |(?:onnxruntime-node|protobufjs)@\S+ \(postinstall: )/,
+        /^npm warn install-scripts[ \t]+(?:beyond-md@\S+ \(prepare: |(?:onnxruntime-node|protobufjs)@\S+ \(postinstall: )/,
         'unexpected blocked install script',
       );
     }
@@ -102,7 +102,7 @@ function sentinelEntries(moduleRoot) {
 
 function assertNoInstallLogs(temporaryRoot) {
   const logs = listFiles(temporaryRoot).filter((file) =>
-    /^obsidian-hybrid-search-.+-install-.+\.log$/.test(path.basename(file)),
+    /^beyond-md-.+-install-.+\.log$/.test(path.basename(file)),
   );
   assert.deepEqual(logs, [], `successful install logs remain: ${logs.join(', ')}`);
 }
@@ -148,7 +148,7 @@ function findLoadedBinding(packageRoot, nativeModuleRoot, env) {
   return binding;
 }
 
-const smokeRoot = mkdtempSync(path.join(tmpdir(), 'ohs-native-recovery-smoke-'));
+const smokeRoot = mkdtempSync(path.join(tmpdir(), 'bmd-native-recovery-smoke-'));
 const artifactsDir = path.join(smokeRoot, 'artifacts');
 const globalPrefix = path.join(smokeRoot, 'global');
 const cacheHome = path.join(smokeRoot, 'cache');

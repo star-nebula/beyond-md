@@ -209,10 +209,12 @@ describe('scanVault', () => {
     assert.ok(files.some((f) => f.endsWith('found.md')));
   });
 
-  it('ignores non-markdown files', () => {
+  it('indexes supported document sources but ignores unsupported files', () => {
     writeFileSync(path.join(vaultDir, 'readme.txt'), 'text');
+    writeFileSync(path.join(vaultDir, 'data.json'), '{}');
     const files = scanVault();
-    assert.ok(!files.some((f) => f.endsWith('readme.txt')));
+    assert.ok(files.some((f) => f.endsWith('readme.txt')));
+    assert.ok(!files.some((f) => f.endsWith('data.json')));
   });
 
   it('recurses into subdirectories', () => {
@@ -223,10 +225,10 @@ describe('scanVault', () => {
   });
 
   it('skips ignored directories', () => {
-    mkdirSync(path.join(vaultDir, 'templates'), { recursive: true });
-    writeFileSync(path.join(vaultDir, 'templates', 't.md'), '# T');
+    mkdirSync(path.join(vaultDir, '.trash'), { recursive: true });
+    writeFileSync(path.join(vaultDir, '.trash', 't.md'), '# T');
     const files = scanVault();
-    assert.ok(!files.some((f) => f.includes('templates')));
+    assert.ok(!files.some((f) => f.includes('.trash')));
   });
 
   it('respects root .gitignore rules during scan', () => {

@@ -4,7 +4,7 @@ import { appendFileSync, readFileSync } from 'node:fs';
 const repository = process.env.GITHUB_REPOSITORY;
 const versionPattern = /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/;
 const shaPattern = /^[a-f0-9]{40}$/;
-const manifestPaths = ['package.json', 'package-lock.json', 'server.json'];
+const manifestPaths = ['package.json', 'package-lock.json'];
 
 function git(...args) {
   // Git is an explicit developer prerequisite; arguments are passed separately without a shell.
@@ -105,24 +105,12 @@ async function candidate() {
 }
 
 function synchronizedVersion(sha) {
-  const [pkg, lock, server] = manifestPaths.map((file) =>
-    JSON.parse(git('show', `${sha}:${file}`)),
-  );
+  const [pkg, lock] = manifestPaths.map((file) => JSON.parse(git('show', `${sha}:${file}`)));
   if (!versionPattern.test(pkg.version))
     throw new Error('Package version must be a stable major.minor.patch version.');
-  const npmPackages =
-    server.packages?.filter(
-      (entry) => entry.registryType === 'npm' && entry.identifier === pkg.name,
-    ) ?? [];
-  if (
-    lock.version !== pkg.version ||
-    lock.packages?.['']?.version !== pkg.version ||
-    server.version !== pkg.version ||
-    npmPackages.length !== 1 ||
-    npmPackages[0].version !== pkg.version
-  ) {
+  if (lock.version !== pkg.version || lock.packages?.['']?.version !== pkg.version) {
     throw new Error(
-      'Release manifests are not synchronized: package.json, package-lock.json (including root), and server.json must agree.',
+      'Release manifests are not synchronized: package.json and package-lock.json (including root) must agree.',
     );
   }
   return pkg.version;

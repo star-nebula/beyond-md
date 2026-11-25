@@ -9,6 +9,13 @@ import {
   resolveMarkdownNoteLinks,
 } from '../content/markdown-references.js';
 import { extractMarkdownNote } from '../content/note-extractor.js';
+import { createNoteSourceReader } from '../content/note-source.js';
+import {
+  documentTitle,
+  isDocumentSource,
+  isIndexableSource,
+  sourceLabel,
+} from '../content/source-formats.js';
 import { normalizeNotePath } from '../content/text-normalization.js';
 import {
   buildFilterPredicate,
@@ -52,7 +59,6 @@ import {
   readNoteIdentity,
   readSnippetContents,
 } from '../storage/search-queries.js';
-import { createNoteSourceReader } from '../vault/note-source.js';
 import { measureSearchStage, measureSearchStageSync } from './search-profile.js';
 
 interface NoteReadResult {
@@ -104,6 +110,8 @@ export interface SearchResult {
   title: string;
   tags: string[];
   aliases: string[];
+  /** Original source type: `md`, `pdf`, `docx`, `mp4`, ... */
+  source: string;
   score: number;
   rank?: number; // 1-based position in the result set (populated by search())
   depth?: number; // only present in related mode (negative = backlink direction)
@@ -217,6 +225,7 @@ function toSearchResult(r: RawResult): SearchResult {
     ...rest,
     tags,
     aliases,
+    source: sourceLabel(r.path),
     matchedBy,
     links: [],
     backlinks: [],
@@ -903,6 +912,7 @@ function searchRelated(
       title: note.title ?? '',
       tags,
       aliases: parseAliases(note.aliases),
+      source: sourceLabel(note.path),
       score: 1 / (1 + Math.abs(depth)),
       depth,
       snippet,
@@ -1137,7 +1147,7 @@ export async function search(input: string, options: SearchOptions = {}): Promis
   // causing `ohs "some/path.md"` and `ohss "some/path.md"` to return identical results.
   const isPathLookup =
     options.notePath !== undefined ||
-    (options.related === true && (input.includes('/') || input.endsWith('.md')));
+    (options.related === true && (input.includes('/') || isIndexableSource(input)));
   let resolvedPath = options.notePath ?? input;
   if (isPathLookup) {
     const resolution = resolveNotePath(resolvedPath);
@@ -1680,10 +1690,17 @@ export function readNotes(
   for (const inputPath of paths) {
     const normalizedPath = normalizeNotePath(inputPath);
     const note = getNoteByPath(normalizedPath);
-    const sourceContent = note ? sourceReader.read(note.path) : null;
+    let sourceContent = note ? sourceReader.read(note.path) : null;
+    if (note && sourceContent === null && isDocumentSource(note.path)) {
+      // The extraction cache may have been pruned; the indexed body is the same
+      // text that was extracted, so `read` still returns the document.
+      sourceContent = note.content;
+    }
 
     if (!note || sourceContent === null) {
-      const basename = path.basename(inputPath, '.md');
+      const basename = isDocumentSource(inputPath)
+        ? documentTitle(inputPath)
+        : path.basename(inputPath, '.md');
       const suggestions = searchFuzzyTitle(basename, 3)
         .map((r) => r.path)
         .filter((suggestion) => suggestion !== normalizedPath);
@@ -1699,7 +1716,9 @@ export function readNotes(
     }
 
     const aliases = parseAliases(note.aliases);
-    let content = extractOriginalBody(sourceContent, note.path);
+    let content = isDocumentSource(note.path)
+      ? note.content
+      : extractOriginalBody(sourceContent, note.path);
     if (snippetLength !== undefined && content.length > snippetLength) {
       content = content.slice(0, snippetLength);
     }

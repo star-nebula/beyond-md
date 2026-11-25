@@ -24,7 +24,7 @@ it('raw read preserves the entire source without validating content rules or ope
       },
     );
     expect(stdout).toBe(`${raw}\n`);
-    expect(existsSync(path.join(vault, '.obsidian-hybrid-search.db'))).toBe(false);
+    expect(existsSync(path.join(vault, '.bmd.db'))).toBe(false);
   } finally {
     rmSync(vault, { recursive: true, force: true });
   }

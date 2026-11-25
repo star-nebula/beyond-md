@@ -70,7 +70,7 @@ function hashPath(value: string): string {
 function validateInstallInstanceId(value: string): string {
   if (!UUID_RE.test(value)) {
     throw new Error(
-      `obsidian-hybrid-search: install instance sentinel contains invalid UUID: ${JSON.stringify(value)}`,
+      `bmd: install instance sentinel contains invalid UUID: ${JSON.stringify(value)}`,
     );
   }
   return value;
@@ -116,7 +116,7 @@ export function getOrCreateInstallInstanceId(
       while (remaining.length > 0) {
         const written = deps.writeSync(fd, remaining);
         if (written <= 0 || written > remaining.length) {
-          throw new Error('obsidian-hybrid-search: failed to write install instance UUID');
+          throw new Error('bmd: failed to write install instance UUID');
         }
         remaining = remaining.slice(written);
       }
@@ -223,14 +223,14 @@ function removeStaleBetterSqliteBinary(): void {
 function manualInstructions(moduleName: NativeModule, reason: string): string {
   if (moduleName === 'sqlite-vec') {
     return (
-      `obsidian-hybrid-search: sqlite-vec requires manual recovery; reinstall obsidian-hybrid-search or run "npm install" in its package directory, then restart your MCP client.\n` +
+      `bmd: sqlite-vec requires manual recovery; reinstall beyond-md or run "npm install" in its package directory, then restart bmd.\n` +
       `${reason}\n` +
       `Native module: ${moduleName}`
     );
   }
 
   return (
-    `obsidian-hybrid-search: ${moduleName} requires manual recovery; run "npm run build-release" in the better-sqlite3 package directory, then restart your MCP client.\n` +
+    `bmd: ${moduleName} requires manual recovery; run "npm run build-release" in the better-sqlite3 package directory, then restart bmd.\n` +
     `${reason}\n` +
     `Native module: ${moduleName}`
   );
@@ -257,7 +257,7 @@ export function tryAutoHealAbiMismatch(
   const marker = markerPath(deps.cacheDir, moduleName, deps.runtimeAbi, markerScope);
   if (!writeRetryMarker(marker, underlyingErr)) {
     throw new Error(
-      `obsidian-hybrid-search: native install already attempted for ${moduleName} on ABI ${deps.runtimeAbi}; run "npm run build-release" in the better-sqlite3 package directory, then restart your MCP client.`,
+      `bmd: native install already attempted for ${moduleName} on ABI ${deps.runtimeAbi}; run "npm run build-release" in the better-sqlite3 package directory, then restart bmd.`,
     );
   }
 
@@ -279,8 +279,7 @@ export function tryAutoHealAbiMismatch(
   } catch (err) {
     const reason = err instanceof Error ? err.message : String(err);
     throw new Error(
-      `obsidian-hybrid-search: native install failed for ${moduleName}: ${reason}\n` +
-        `Install log: ${logPath}`,
+      `bmd: native install failed for ${moduleName}: ${reason}\n` + `Install log: ${logPath}`,
       { cause: err },
     );
   }
@@ -298,7 +297,7 @@ export function tryAutoHealAbiMismatch(
 
   const errorSuffix = result.error === undefined ? '' : `: ${result.error.message}`;
   throw new Error(
-    `obsidian-hybrid-search: native install failed for ${moduleName} with status ${String(result.status)}${errorSuffix}.\n` +
+    `bmd: native install failed for ${moduleName} with status ${String(result.status)}${errorSuffix}.\n` +
       `Install log: ${logPath}`,
   );
 }

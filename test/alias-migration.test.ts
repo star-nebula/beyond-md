@@ -8,7 +8,7 @@ import { afterAll, beforeAll, describe, it } from 'vitest';
 const vaultDir = mkdtempSync(path.join(tmpdir(), 'ohs-alias-migration-'));
 process.env.OBSIDIAN_VAULT_PATH = vaultDir;
 
-const legacyDbPath = path.join(vaultDir, '.obsidian-hybrid-search.db');
+const legacyDbPath = path.join(vaultDir, '.bmd.db');
 const legacyDb = new Database(legacyDbPath);
 legacyDb.exec(`
   CREATE TABLE notes (

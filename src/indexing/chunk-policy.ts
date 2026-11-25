@@ -53,7 +53,7 @@ export function getChunkPolicyStatus(contextLength: number): {
     chunkTokens,
     ...(chunkTokens !== null && target !== chunkTokens
       ? {
-          notice: `Index uses ${chunkTokens}-token chunks. Run ohs reindex --force to apply ${target} from OBSIDIAN_CHUNK_TOKENS.`,
+          notice: `Index uses ${chunkTokens}-token chunks. Run bmd reindex --force to apply ${target} from OBSIDIAN_CHUNK_TOKENS.`,
         }
       : {}),
   };

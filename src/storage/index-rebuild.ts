@@ -153,11 +153,11 @@ export function publishRebuild(lease: IndexLease, id: string): void {
           if (!row.references_json) throw new Error('Rebuild references are incomplete');
           const note = JSON.parse(row.note_json) as PreparedIndexNote;
           // JSON cannot preserve YAML dates or non-finite numbers. Use the same
-          // parser as ordinary indexing against the staged source block.
-          note.frontmatter = extractMarkdownNote(
-            `---${row.frontmatter_raw}\n---\n`,
-            note.title,
-          ).frontmatter;
+          // parser as ordinary indexing against the staged source block. Extracted
+          // documents have no frontmatter and must not be parsed as Markdown.
+          note.frontmatter = note.source
+            ? {}
+            : extractMarkdownNote(`---${row.frontmatter_raw}\n---\n`, note.title).frontmatter;
           note.chunks = (
             chunks.all(id, row.path) as Array<{ chunk_json: string; embedding: Buffer }>
           ).map((chunk) => ({

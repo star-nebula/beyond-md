@@ -19,7 +19,16 @@ process.on('message', (message: Request) => {
 });
 
 if (mode === 'healthy') {
+  // The worker module installs its listener only after this top-level import resolves.
+  // Buffer anything that arrives first so the parent's immediate init request is not lost.
+  const early: Request[] = [];
+  const buffer = (message: Request): void => {
+    early.push(message);
+  };
+  process.on('message', buffer);
   await import('../../src/indexing/content-filter-worker.js');
+  process.off('message', buffer);
+  for (const message of early) process.emit('message', message);
 } else {
   let patterns: readonly ContentIgnorePattern[] = [];
   process.on('message', (message: Request) => {

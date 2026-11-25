@@ -66,7 +66,6 @@ jobs:
         id: bump
         run: |
           npm version patch --no-git-tag-version
-          npm run sync-server-json
           echo "version=$(jq -r .version package.json)" >> "$GITHUB_OUTPUT"
 
       - name: Format generated files
@@ -99,7 +98,6 @@ jobs:
           add-paths: |
             package.json
             package-lock.json
-            server.json
           title: 'chore: weekly dependency update'
           body: |
             Automated weekly dependency update.

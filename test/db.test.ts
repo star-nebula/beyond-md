@@ -140,7 +140,7 @@ describe('database corruption helpers', () => {
   });
 
   it('closes a partially opened database handle when openDb fails', () => {
-    const dbPath = path.join(vaultDir, '.obsidian-hybrid-search.db');
+    const dbPath = path.join(vaultDir, '.bmd.db');
     getDb().pragma('wal_checkpoint(TRUNCATE)');
     closeDb();
     writeFileSync(dbPath, 'not a sqlite database');

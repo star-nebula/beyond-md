@@ -41,8 +41,8 @@ export function discoverConfig(dbPathOpt?: string): void {
 
   let dbFile: string | undefined = dbPathOpt;
   if (!dbFile) {
-    const vaultDir = walkUpFind('.obsidian-hybrid-search.db');
-    if (vaultDir) dbFile = path.join(vaultDir, '.obsidian-hybrid-search.db');
+    const vaultDir = walkUpFind('.bmd.db');
+    if (vaultDir) dbFile = path.join(vaultDir, '.bmd.db');
   }
 
   if (!dbFile) {
@@ -52,7 +52,7 @@ export function discoverConfig(dbPathOpt?: string): void {
       return;
     }
     throw new Error(
-      'Could not find .obsidian-hybrid-search.db\n' +
+      'Could not find .bmd.db\n' +
         'Run this command from inside your Obsidian vault, use --db <path>, or set OBSIDIAN_VAULT_PATH.',
     );
   }

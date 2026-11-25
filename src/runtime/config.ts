@@ -12,7 +12,10 @@ export const config = {
     return v;
   },
   get ignorePatterns(): string[] {
-    return (process.env.OBSIDIAN_IGNORE_PATTERNS ?? '.obsidian/**,templates/**,*.canvas')
+    return (
+      process.env.OBSIDIAN_IGNORE_PATTERNS ??
+      '.obsidian/**,.trash/**,.raw_sessions/**,.sync_temp_dir/**,**/__pycache__/**,*.canvas,.bmd.db*'
+    )
       .split(',')
       .map((p) => p.trim())
       .filter(Boolean);
@@ -57,7 +60,7 @@ export const config = {
   get dbPath(): string {
     const v = process.env.OBSIDIAN_VAULT_PATH;
     if (!v) throw new Error('OBSIDIAN_VAULT_PATH environment variable is required');
-    return path.join(v, '.obsidian-hybrid-search.db');
+    return path.join(v, '.bmd.db');
   },
   // internal defaults
   chunkContextFallback: 512,
@@ -65,5 +68,5 @@ export const config = {
   chunkMinLength: 50,
   chunkHeadingLevel: 0,
   batchSize: 10,
-  debounce: 5_000,
+  debounce: 2_000,
 };

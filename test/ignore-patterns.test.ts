@@ -135,7 +135,7 @@ describe('I2 – first-run scenario: DB has notes, ignore_patterns not yet store
   it('valid notes (outside ignore paths) are NOT returned as paths to remove', () => {
     // Insert a valid note and a note in an ignored path
     insertNote('notes/valid-note.md', 'Valid Note', 'valid note content here');
-    insertNote('templates/ignored-note.md', 'Ignored Note', 'template note content');
+    insertNote('.trash/ignored-note.md', 'Ignored Note', 'template note content');
     bumpIndexVersion();
 
     // Simulate "first run" by deleting the stored ignore patterns setting
@@ -150,9 +150,9 @@ describe('I2 – first-run scenario: DB has notes, ignore_patterns not yet store
       'I2 FAILED: valid note was returned for deletion on first-run scenario',
     );
 
-    // Templates note should be in the removal list (it matches templates/**)
+    // Trash note should be in the removal list (it matches .trash/**)
     assert.ok(
-      toRemove.includes('templates/ignored-note.md'),
+      toRemove.includes('.trash/ignored-note.md'),
       'I2 expected: ignored-path note should be in removal list',
     );
   });

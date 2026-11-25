@@ -77,7 +77,7 @@ it('the public CLI binds the first vector after empty.md and preserves it agains
     }
   }
   function snapshot() {
-    const connection = new Database(path.join(vault, '.obsidian-hybrid-search.db'));
+    const connection = new Database(path.join(vault, '.bmd.db'));
     sqliteVec.load(connection);
     try {
       return {

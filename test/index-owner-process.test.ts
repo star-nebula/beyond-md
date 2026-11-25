@@ -1,12 +1,10 @@
 import Database from 'better-sqlite3';
 import assert from 'node:assert/strict';
 import { spawn, type ChildProcess } from 'node:child_process';
-import { createHash } from 'node:crypto';
 import { mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { createInterface } from 'node:readline';
 import { setTimeout as delay } from 'node:timers/promises';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import * as sqliteVec from 'sqlite-vec';
@@ -122,7 +120,7 @@ async function waitUntil(predicate: () => boolean, timeout = 10_000): Promise<vo
   }
 }
 function inspect<T>(fn: (db: Database.Database) => T): T {
-  const db = new Database(path.join(vault, '.obsidian-hybrid-search.db'));
+  const db = new Database(path.join(vault, '.bmd.db'));
   sqliteVec.load(db);
   try {
     return fn(db);
@@ -196,118 +194,6 @@ it('serializes eight simultaneous schema openings and background claims', async 
   );
 });
 
-async function mcp() {
-  const process = launch([cli, 'mcp']);
-  let sequence = 0;
-  const pending = new Map<
-    number,
-    {
-      resolve(value: unknown): void;
-      reject(error: Error): void;
-      timer: ReturnType<typeof setTimeout>;
-    }
-  >();
-  createInterface({ input: process.child.stdout! }).on('line', (line) => {
-    const value = JSON.parse(line) as { id?: number; result?: unknown; error?: unknown };
-    if (value.id === undefined) return;
-    const wait = pending.get(value.id);
-    if (!wait) return;
-    clearTimeout(wait.timer);
-    pending.delete(value.id);
-    if (value.error) wait.reject(new Error(JSON.stringify(value.error)));
-    else wait.resolve(value.result);
-  });
-  const call = (method: string, params: unknown) =>
-    new Promise<unknown>((resolve, reject) => {
-      const id = ++sequence;
-      const timer = setTimeout(() => {
-        pending.delete(id);
-        reject(new Error(`MCP timeout ${process.stderr()}`));
-      }, 10_000);
-      pending.set(id, { resolve, reject, timer });
-      process.child.stdin!.write(JSON.stringify({ jsonrpc: '2.0', id, method, params }) + '\n');
-    });
-  await call('initialize', {
-    protocolVersion: '2025-03-26',
-    capabilities: {},
-    clientInfo: { name: 'owner-test', version: '1' },
-  });
-  process.child.stdin!.write(
-    JSON.stringify({ jsonrpc: '2.0', method: 'notifications/initialized' }) + '\n',
-  );
-  return { ...process, call };
-}
-
-it('five MCP servers and CLI readers share one indexing pass and remain idle afterwards', async () => {
-  await seed();
-  requests = [];
-  const source = path.join(vault, 'café.md');
-  const hash = createHash('sha256').update(readFileSync(source)).digest('hex');
-  const servers = await Promise.all(Array.from({ length: 5 }, () => mcp()));
-  await waitUntil(() => owner().token !== null);
-  writeFileSync(path.join(vault, 'second.md'), '# Second\n\nUnique parallel content.');
-  await waitUntil(
-    () =>
-      inspect((db) =>
-        Number(db.prepare("SELECT count(*) FROM notes WHERE path='second.md'").pluck().get()),
-      ) === 1,
-  );
-  const reads = await Promise.all(
-    Array.from({ length: 4 }, () => runCli(['search', 'Original', '--mode', 'fulltext', '--json'])),
-  );
-  for (const result of reads) {
-    assert.equal(result.code, 0, result.stderr);
-    assert.match(result.stdout, /café/);
-  }
-  const status = await Promise.all(
-    servers.map((server) => server.call('tools/call', { name: 'status', arguments: {} })),
-  );
-  assert.ok(status.every((result) => JSON.stringify(result).includes('failed_indexing')));
-  assert.equal(
-    requests.filter((input) => input.some((text) => text.includes('Unique parallel content')))
-      .length,
-    1,
-  );
-  const count = requests.length;
-  await delay(5500);
-  assert.equal(requests.length, count);
-  assert.equal(createHash('sha256').update(readFileSync(source)).digest('hex'), hash);
-  assert.deepEqual(
-    inspect((db) => db.prepare('PRAGMA foreign_key_check').all()),
-    [],
-  );
-  assert.equal(
-    inspect((db) =>
-      db
-        .prepare(
-          "SELECT count(*) FROM chunks c LEFT JOIN vec_chunks v ON v.chunk_id=c.id WHERE c.embedding_status='ok' AND v.chunk_id IS NULL",
-        )
-        .pluck()
-        .get(),
-    ),
-    0,
-  );
-  assert.deepEqual(
-    inspect((db) => db.prepare('SELECT path FROM notes ORDER BY path').pluck().all()),
-    ['café.md'.normalize('NFD'), 'second.md'],
-  );
-  assert.equal(
-    inspect((db) => db.prepare('PRAGMA integrity_check').pluck().get()),
-    'ok',
-  );
-  assert.equal(
-    inspect((db) =>
-      db
-        .prepare(
-          'SELECT count(*) FROM vec_chunks v LEFT JOIN chunks c ON c.id=v.chunk_id WHERE c.id IS NULL',
-        )
-        .pluck()
-        .get(),
-    ),
-    0,
-  );
-});
-
 it('a foreground rebuild preempts a paused background computation and stale work cannot publish', async () => {
   await seed();
   const worker = script(`
@@ -325,7 +211,7 @@ it('a foreground rebuild preempts a paused background computation and stale work
   if (process.platform !== 'win32') worker.child.kill('SIGSTOP');
   writeFileSync(path.join(vault, 'blocked.md'), 'Current replacement content');
   holdDocuments = false;
-  const inode = statSync(path.join(vault, '.obsidian-hybrid-search.db')).ino;
+  const inode = statSync(path.join(vault, '.bmd.db')).ino;
   const rebuilt = await runCli(['reindex', '--force']);
   assert.equal(rebuilt.code, 0, rebuilt.stderr);
   assert.notEqual(owner().token, oldToken);
@@ -336,7 +222,7 @@ it('a foreground rebuild preempts a paused background computation and stale work
     db.prepare("SELECT content FROM notes WHERE path='blocked.md'").pluck().get(),
   );
   assert.equal(body, 'Current replacement content');
-  assert.equal(statSync(path.join(vault, '.obsidian-hybrid-search.db')).ino, inode);
+  assert.equal(statSync(path.join(vault, '.bmd.db')).ino, inode);
   assert.equal(
     inspect((db) => db.prepare('PRAGMA integrity_check').pluck().get()),
     'ok',
@@ -375,7 +261,7 @@ it('a follower takes over after SIGKILL without manual cleanup', async () => {
 }, 60_000);
 
 it('preserves an unreadable main database and reports the error', async () => {
-  const filename = path.join(vault, '.obsidian-hybrid-search.db');
+  const filename = path.join(vault, '.bmd.db');
   const bytes = Buffer.from('This is deliberately not a SQLite database.');
   writeFileSync(filename, bytes);
   const result = await runCli(['search', 'test', '--mode', 'fulltext', '--json']);
@@ -479,7 +365,7 @@ it('an entirely failed watcher group releases ownership and does not alternate r
   const workers = [watcherService('startup', true), watcherService('startup', true)];
   await Promise.all(workers.map(firstMessage));
   // A transient SQLite lock must not be mistaken for the fatal watcher failure.
-  const blocker = new Database(path.join(vault, '.obsidian-hybrid-search.db'));
+  const blocker = new Database(path.join(vault, '.bmd.db'));
   blocker.exec('BEGIN IMMEDIATE');
   try {
     for (const worker of workers) worker.child.send('start');

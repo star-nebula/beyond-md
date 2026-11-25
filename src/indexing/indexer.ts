@@ -11,11 +11,20 @@ import {
   type Chunk,
 } from '../content/chunker.js';
 import { CONTENT_POLICY_IDENTITY, mapContentRange } from '../content/content-ignore.js';
+import { contentHash, extractDocument } from '../content/document-source.js';
 import {
   extractMarkdownReferences,
   resolveMarkdownNoteLinks,
 } from '../content/markdown-references.js';
 import { extractMarkdownNote, extractNoteTags, parseWikilinks } from '../content/note-extractor.js';
+import {
+  documentTitle,
+  isDocumentSource,
+  isIndexableSource,
+  isMarkdownPath,
+  sourceTags,
+  type SourceKind,
+} from '../content/source-formats.js';
 import { normalizeNotePath } from '../content/text-normalization.js';
 import {
   activeModelName,
@@ -247,7 +256,7 @@ function* walkDir(dir: string, policy: Pick<IgnorePolicy, 'isIgnored'>): Generat
       if (!policy.isIgnored(rel + '/')) {
         yield* walkDir(full, policy);
       }
-    } else if (entry.isFile() && entry.name.endsWith('.md')) {
+    } else if (entry.isFile() && isIndexableSource(entry.name)) {
       yield full;
     }
   }
@@ -304,11 +313,41 @@ class SourcePreparationError extends Error {
   }
 }
 
-async function readStableSource(fullPath: string, stat: Stats) {
+interface StableSource {
+  stat: Stats;
+  text: string;
+  hash: string;
+  source?: { source: SourceKind; ext: string; extractor: string };
+}
+
+async function readStableSource(fullPath: string, stat: Stats): Promise<StableSource> {
+  const document = isDocumentSource(fullPath);
   for (let attempt = 0; attempt < 2; attempt++) {
+    if (document) {
+      const buffer = await readFile(fullPath);
+      const current = statSync(fullPath);
+      if (current.mtimeMs !== stat.mtimeMs || current.size !== stat.size) {
+        stat = current;
+        continue;
+      }
+      const extracted = await extractDocument(fullPath, buffer, contentHash(buffer));
+      const after = statSync(fullPath);
+      if (after.mtimeMs !== stat.mtimeMs || after.size !== stat.size) {
+        stat = after;
+        continue;
+      }
+      return {
+        stat,
+        text: extracted.text,
+        hash: extracted.hash,
+        source: extracted.source,
+      };
+    }
     const raw = await readFile(fullPath, 'utf-8');
     const current = statSync(fullPath);
-    if (current.mtimeMs === stat.mtimeMs && current.size === stat.size) return { stat, raw };
+    if (current.mtimeMs === stat.mtimeMs && current.size === stat.size) {
+      return { stat, text: raw, hash: createHash('md5').update(raw).digest('hex') };
+    }
     stat = current;
   }
   throw new Error(
@@ -336,18 +375,16 @@ async function prepareIndexFileWithSource(
   assertIndexRun(run);
   const relPath = toVaultRelativePath(fullPath);
   if (policy.isIgnored(relPath)) return { kind: 'ignored' };
-  let stat: Stats;
-  let raw: string;
+  let source: StableSource;
   try {
-    stat = statSync(fullPath);
+    const initialStat = statSync(fullPath);
     const existing = force ? undefined : getNoteMeta(relPath);
-    if (existing && existing.mtime === stat.mtimeMs) {
-      return { kind: 'unchanged', path: relPath, mtime: stat.mtimeMs, updateMtime: false };
+    if (existing && existing.mtime === initialStat.mtimeMs) {
+      return { kind: 'unchanged', path: relPath, mtime: initialStat.mtimeMs, updateMtime: false };
     }
-    ({ stat, raw } = await readStableSource(fullPath, stat));
-    const hash = createHash('md5').update(raw).digest('hex');
-    if (existing && existing.hash === hash) {
-      return { kind: 'unchanged', path: relPath, mtime: stat.mtimeMs, updateMtime: true };
+    source = await readStableSource(fullPath, initialStat);
+    if (existing && existing.hash === source.hash) {
+      return { kind: 'unchanged', path: relPath, mtime: source.stat.mtimeMs, updateMtime: true };
     }
   } catch (error) {
     if (error && typeof error === 'object' && 'code' in error && error.code === 'ENOENT') {
@@ -356,9 +393,9 @@ async function prepareIndexFileWithSource(
     throw error;
   }
   // A later edit must not be suppressed by a failure from this source snapshot.
-  const fingerprint = sourceFingerprint(run, stat);
+  const fingerprint = sourceFingerprint(run, source.stat);
   try {
-    return await prepareIndexSource(run, fullPath, contextLength, stat, raw);
+    return await prepareIndexSource(run, fullPath, contextLength, source);
   } catch (error) {
     throw new SourcePreparationError(fingerprint, error);
   }
@@ -368,20 +405,35 @@ async function prepareIndexSource(
   run: IndexRunContext,
   fullPath: string,
   contextLength: number,
-  stat: Stats,
-  raw: string,
+  source: StableSource,
 ): Promise<Extract<PreparedFile, { kind: 'prepared' }>> {
   const relPath = toVaultRelativePath(fullPath);
   const modelName = activeModelName();
   const contentPolicySignature = contentPolicyForRun(run);
-  const hash = createHash('md5').update(raw).digest('hex');
-  const extracted = extractMarkdownNote(raw, path.basename(fullPath, '.md'));
+  const { stat, hash } = source;
+  const document = source.source !== undefined;
+  const extracted = document
+    ? {
+        frontmatter: {} as Record<string, unknown>,
+        frontmatterRaw: '',
+        title: documentTitle(relPath),
+        aliases: [] as string[],
+        content: source.text,
+        tags: sourceTags(relPath),
+      }
+    : {
+        ...extractMarkdownNote(
+          source.text,
+          isMarkdownPath(fullPath) ? path.basename(fullPath, '.md') : documentTitle(relPath),
+        ),
+      };
   const { frontmatter, frontmatterRaw, title, aliases } = extracted;
   const projection = run.contentFilter
     ? await run.contentFilter.project(extracted.content, { signal: run.signal })
     : null;
   const content = projection?.text ?? extracted.content;
-  const tags = projection?.segments ? extractNoteTags(content, frontmatter) : extracted.tags;
+  const tags =
+    !document && projection?.segments ? extractNoteTags(content, frontmatter) : extracted.tags;
   const semanticChunks = chunkNote(content, contextLength).filter(
     (chunk) => chunk.text.trim().length > 0,
   );
@@ -402,7 +454,7 @@ async function prepareIndexSource(
     );
     if (bodyChunks.some((chunk) => estimateTokens(chunk.text) > contextLength)) {
       throw new Error(
-        `Chunk size ${contextLength} is too small for this note. Increase OBSIDIAN_CHUNK_TOKENS and run ohs reindex --force.`,
+        `Chunk size ${contextLength} is too small for this note. Increase OBSIDIAN_CHUNK_TOKENS and run bmd reindex --force.`,
       );
     }
     const tokenPolicy = await getDocumentTokenPolicy(run.chunkPolicy?.contextLength);
@@ -504,6 +556,7 @@ async function prepareIndexSource(
       aliases,
       content,
       frontmatter,
+      source: source.source ?? null,
       mtime: stat.mtimeMs,
       hash,
       embeddingContext,
@@ -1208,7 +1261,7 @@ export function startWatcher(contextLength: number, run: IndexRunContext): Watch
               // here would hide unlink events for all of its former children.
               return watcherPolicy.isIgnored(rel) && watcherPolicy.isIgnored(rel + '/');
             }
-            if (!base.endsWith('.md')) return true;
+            if (!isIndexableSource(base)) return true;
             return watcherPolicy.isIgnored(rel);
           },
           persistent: true,
@@ -1327,7 +1380,7 @@ export function startWatcher(contextLength: number, run: IndexRunContext): Watch
             schedulePolicyRefresh();
             return;
           }
-          if (!filePath.endsWith('.md')) return;
+          if (!isIndexableSource(filePath)) return;
           handleFileChange(filePath);
         } catch (err) {
           const msg = err instanceof Error ? err.message : String(err);
@@ -1345,7 +1398,7 @@ export function startWatcher(contextLength: number, run: IndexRunContext): Watch
               schedulePolicyRefresh();
               return;
             }
-            if (!filePath.endsWith('.md')) return;
+            if (!isIndexableSource(filePath)) return;
             const rel = toVaultRelativePath(filePath);
             if (hasIndexFailure(rel, 'delete', fileFingerprint(filePath, run))) return;
             const existing = fileDelays.get(filePath);
