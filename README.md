@@ -1,5 +1,10 @@
 # beyondmd
 
+> **状态：方向已改，代码待重写（2026-11-25）。**
+> 下方描述的是第一版实现——外挂镜像 vault，实测不可用（镜像里没有原始 md，`--tag`/`--related`/watcher 全部失效）。
+> 现行方案改为 **fork `obsidian-hybrid-search`，把非 md 做成索引器里的一种新文档源**，与 md 同库同检索。
+> 功能范围见 `E:\knowledge\Wiki\deliverables\beyond-md-功能范围与取舍-方案.md`。
+
 把 Obsidian 库里 **非 markdown 的内容**（PDF、Office、HTML、音视频）抽成可检索的 markdown 旁路文档，交给 `obsidian-hybrid-search`（CLI 名 `ohs`）建索引，让 agent 用一句话就能搜到 PDF 里的知识点、PPT 里的排版、课程视频里的讲解。
 
 原生 `ohs` 只索引 `.md`（源码里 `walkDir` 只 yield `*.md`），PDF、Office、音视频一律看不见。beyondmd 不 fork 引擎，而是**在库外生成一个镜像 vault**：`.data/vault/` 里按源文件相对路径铺满抽取出的 `.md`，再让未改动的 `ohs` 索引这个镜像。
