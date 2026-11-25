@@ -1,0 +1,25 @@
+[project]
+name = "beyondmd"
+version = "0.1.0"
+description = "把 Obsidian 库里非 markdown 的内容（PDF/Office/HTML/音视频）抽成可检索文本，交给 hybrid search 索引"
+requires-python = ">=3.10"
+dependencies = [
+    "pypdf>=5",
+    "python-docx>=1",
+    "beautifulsoup4>=4",
+    "openpyxl>=3",
+]
+
+[project.optional-dependencies]
+slides = ["python-pptx>=0.6"]
+media = ["faster-whisper>=1"]
+
+[project.scripts]
+beyondmd = "beyondmd.cli:main"
+
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools.packages.find]
+include = ["beyondmd*"]
