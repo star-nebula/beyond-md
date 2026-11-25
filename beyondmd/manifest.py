@@ -19,13 +19,20 @@ class Manifest:
 
     def is_fresh(self, rel: str, size: int, mtime: float, target: Path) -> bool:
         old = self.entries.get(rel)
-        if not old or not target.exists():
+        if not old:
             return False
-        return (
-            old.get("size") == size
-            and abs(old.get("mtime", 0) - mtime) < 1e-6
-            and old.get("out") == str(target)
-        )
+        if abs(old.get("mtime", 0) - mtime) >= 1e-6 or old.get("size") != size:
+            return False
+        # 空 out 表示这份拷贝与别处内容相同、已并入主产物，自身不再产出文件
+        if old.get("out") == "":
+            alias = old.get("alias_of")
+            if alias:
+                return Path(alias).exists()
+            # 或者抽不出文本，本来就不产出文件
+            return bool(old.get("empty"))
+        if not target.exists():
+            return False
+        return old.get("out") == str(target)
 
     def record(self, rel: str, **info) -> None:
         self.entries[rel] = info

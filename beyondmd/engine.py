@@ -28,6 +28,8 @@ def _run(args: list[str], timeout: int | None = None) -> subprocess.CompletedPro
         **os.environ,
         "OBSIDIAN_VAULT_PATH": str(VANILLA_VAULT),
         "OBSIDIAN_IGNORE_PATTERNS": "",
+        # 项目仓库的 .gitignore 忽略了 .data/，从 vault 上溯会被误判为整库被忽略
+        "OBSIDIAN_RESPECT_GITIGNORE": "false",
     }
     return subprocess.run(
         command,
@@ -76,6 +78,8 @@ def search(
         args += ["--mode", mode]
     # 只给 --path 是「以文档为查询找语义相近」；加 --related 才是走链接图
     if path:
+        if not path.endswith(".md"):
+            path = f"{path}.md"
         args += ["--path", path]
         if graph:
             args += ["--related", "--depth", str(depth), "--direction", "both"]

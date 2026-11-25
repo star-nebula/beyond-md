@@ -63,11 +63,50 @@ def _frontmatter(source_rel: str, path: Path, meta: dict) -> str:
 MEDIA_KINDS = {"media"}
 
 
+def normalize_duplicates(manifest: Manifest, progress=None) -> int:
+    """把内容相同的历史产物收敛成一份：其余记成别名、删掉自己的 md。
+
+    优先保留路径最短、且不在 `Untitled/` 这类临时目录下的那份。
+    """
+    groups: dict[str, list[str]] = {}
+    for rel, info in manifest.entries.items():
+        digest, out = info.get("digest"), info.get("out")
+        if digest and out:
+            groups.setdefault(digest, []).append(rel)
+
+    folded = 0
+    for digest, rels in groups.items():
+        if len(rels) < 2:
+            continue
+        canonical = min(rels, key=lambda rel: ("/Untitled/" in rel, len(rel), rel))
+        keep = manifest.entries[canonical]["out"]
+        for rel in rels:
+            if rel == canonical:
+                continue
+            old_out = manifest.entries[rel].get("out")
+            if old_out and Path(old_out).exists():
+                Path(old_out).unlink()
+            manifest.entries[rel] = {
+                **{k: v for k, v in manifest.entries[rel].items() if k != "out"},
+                "out": "",
+                "alias_of": keep,
+            }
+            folded += 1
+            if progress:
+                progress(f"  - {rel}（并入 {Path(keep).name}）")
+    return folded
+
+
 def build(options: ExtractOptions, progress=None) -> Stats:
     stats = Stats()
     started = time.time()
     manifest = Manifest(options.out.parent / "manifest.json")
     options.out.mkdir(parents=True, exist_ok=True)
+
+    if MEDIA_KINDS & set(options.kinds):
+        folded = normalize_duplicates(manifest, progress=progress)
+        if folded and progress:
+            progress(f"内容重复已合并 {folded} 份")
 
     for path in _iter_sources(options.vault, options.kinds, options.excludes):
         stats.scanned += 1
@@ -84,20 +123,21 @@ def build(options: ExtractOptions, progress=None) -> Stats:
             digest = manifest.digest_of(path)
             twin = manifest.reuse_for_digest(digest, rel)
             if twin and Path(twin).exists():
-                # 同一份内容的另一份拷贝已转写过，直接复制产物，省掉重复 ASR
-                target.parent.mkdir(parents=True, exist_ok=True)
-                target.write_text(Path(twin).read_text(encoding="utf-8"), encoding="utf-8")
-                stats.extracted += 1
+                # 同一份内容的另一份拷贝已转写过：不再生成第二份产物，
+                # 否则同一段课程视频的三份拷贝会连占搜索结果前几名。
+                if target.exists():
+                    target.unlink()
+                stats.skipped += 1
                 manifest.record(
                     rel,
                     size=stat.st_size,
                     mtime=stat.st_mtime,
-                    out=str(target),
+                    out="",
                     digest=digest,
-                    reused_from=twin,
+                    alias_of=twin,
                 )
                 if progress:
-                    progress(f"  = {rel}（内容重复，复用已有转写）")
+                    progress(f"  = {rel}（内容重复，已并入 {Path(twin).name}）")
                 continue
 
         try:
@@ -115,14 +155,29 @@ def build(options: ExtractOptions, progress=None) -> Stats:
                 progress(f"  ! {rel} — {type(exc).__name__}: {exc}")
             continue
 
+        if not text.strip():
+            # 没有可检索内容就不落产物：占位文本会把「该文件」这类词变成假命中
+            if target.exists():
+                target.unlink()
+            stats.empty += 1
+            manifest.record(
+                rel,
+                size=stat.st_size,
+                mtime=stat.st_mtime,
+                out="",
+                digest=digest,
+                empty=True,
+                **({"note": meta["note"]} if meta.get("note") else {}),
+            )
+            if progress:
+                progress(f"  . {rel}（无文本）")
+            continue
+
         target.parent.mkdir(parents=True, exist_ok=True)
-        body = text if text else "（该文件没有可抽取的文本层）"
-        target.write_text(f"{_frontmatter(rel, path, meta)}\n\n{body}\n", encoding="utf-8")
+        target.write_text(f"{_frontmatter(rel, path, meta)}\n\n{text}\n", encoding="utf-8")
 
         stats.extracted += 1
         stats.chars += len(text)
-        if not text.strip():
-            stats.empty += 1
         manifest.record(
             rel,
             size=stat.st_size,

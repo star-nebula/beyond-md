@@ -111,10 +111,11 @@ def cmd_similar(args) -> int:
     if not results:
         _print("没有相近条目")
         return 0
+    self_rel = args.path if args.path.endswith(".md") else f"{args.path}.md"
     for item in results:
         rel = item.get("path", "")
         score = item.get("score")
-        if rel == args.path:
+        if rel == self_rel:
             continue
         source = engine.source_of(rel).as_posix()
         prefix = f"{score:.3f}" if isinstance(score, (int, float)) else "    -"
@@ -123,7 +124,9 @@ def cmd_similar(args) -> int:
 
 
 def cmd_read(args) -> int:
-    _print(engine.read(args.path, snippet=args.snippet))
+    # 用户给的是源文件路径，镜像 vault 里的产物名是「源路径 + .md」
+    rel = args.path if args.path.endswith(".md") else f"{args.path}.md"
+    _print(engine.read(rel, snippet=args.snippet))
     return 0
 
 
