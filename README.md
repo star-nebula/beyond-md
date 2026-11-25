@@ -24,6 +24,12 @@ npm install -g --prefix D:\AIPrograms\beyond-md obsidian-hybrid-search
 
 ## 用法
 
+仓库外有一个入口（不占 PATH，按需全路径调用）：
+
+```powershell
+D:\AIPrograms\beyond-md\beyondmd.cmd status
+```
+
 ```powershell
 # 抽取（按扩展名分组跑，产物增量复用）
 beyondmd build --vault E:\knowledge --kinds pdf
@@ -60,6 +66,9 @@ beyondmd status / doctor
 
 - 扫描版 PDF 无 OCR（本机没有 tesseract）；只有书签能进索引。
 - ASR 约 0.11× 实时：700 秒课程视频约 88 秒。全量 2703 MB 媒体约 6.4 小时音频，去重后约 42 分钟。
+- 内容相同的多份拷贝只保留一份产物，其余记成 `alias_of`；同一段课程存三份时不会连占搜索结果前几名。
+- 抽不出文本的文件不落产物（只记 `empty: true`），避免占位文本造成假命中。
+- 镜像 vault 在项目目录下，项目 `.gitignore` 忽略 `.data/` 会被引擎上溯发现，故引擎子进程固定 `OBSIDIAN_RESPECT_GITIGNORE=false`。
 - `--graph`（wikilink 图遍历）在镜像 vault 里几乎没有边，实际用途是 `--path` 语义相似。
 
 ## 目录
