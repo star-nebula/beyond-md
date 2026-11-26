@@ -16,18 +16,24 @@ import { activeModelName, primeEmbeddingDim } from '../inference/embedder.js';
 import { MAX_CPU_THREADS, saveCpuThreads } from '../inference/inference-settings.js';
 import { enableModelDownloadProgress } from '../inference/model-download-progress.js';
 import { config } from '../runtime/config.js';
+import { compilePathPatterns, findPathMatches } from '../search/find-paths.js';
+import { compileGrepPattern, formatGrepRanges, grepIndex, grepPaths } from '../search/grep.js';
+import { buildOutline, formatOutline } from '../search/outline.js';
 import { probeCorpus } from '../search/probe.js';
 import { isAmbiguousNotePathError, readNotes, search } from '../search/searcher.js';
 import {
   applyDbConfigDefaults,
   closeDb,
   getFailedChunks,
+  getNoteByPath,
   getNotesNeedingRepair,
   getStats,
   getStoredEmbeddingDim,
   getStoredModel,
+  resolveNotePath,
 } from '../storage/db.js';
 import { noteContentsByPath } from '../storage/note-contents.js';
+import { listIndexedPaths } from '../storage/note-inspection.js';
 import { projectContext, projectIndex } from '../vault/projects.js';
 import {
   checkSingleFileRead,
@@ -901,6 +907,170 @@ program
       `Watching ${config.vaultPath} (debounce ${config.debounce}ms). Ctrl-C to stop.\n`,
     );
     await new Promise<void>(() => undefined);
+  });
+
+/**
+ * Resolve a user-supplied path to exactly one indexed note. An ambiguous basename
+ * exits 2 with the candidates: guessing would outline the wrong document.
+ */
+function resolveSingleNote(input: string): string {
+  const resolution = resolveNotePath(input);
+  if (!resolution) {
+    console.error(`Error: not found in the index: ${input}`);
+    process.exit(2);
+  }
+  if (resolution.type === 'ambiguous') {
+    console.error(`Found ${String(resolution.candidates.length)} matches:`);
+    resolution.candidates.forEach((candidate, index) => {
+      console.error(`  ${String(index + 1)}. ${candidate}`);
+    });
+    console.error('Use full path to disambiguate');
+    process.exit(2);
+  }
+  return resolution.path;
+}
+
+interface OutlineOpts {
+  json?: boolean;
+  limit?: string;
+}
+
+program
+  .command('outline <path>')
+  .description('Show the heading structure (or transcript timeline) of one indexed note')
+  .option('--json', 'Output as JSON')
+  .option('--limit <n>', 'Maximum entries to print; 0 means no limit', '0')
+  .action(async (input: string, opts: OutlineOpts) => {
+    let limit: number;
+    try {
+      limit = parseCliIntegerOption('--limit', opts.limit ?? '0', { min: 0 });
+    } catch (err) {
+      failCliValidation(err, 2);
+    }
+    await init();
+    try {
+      const notePath = resolveSingleNote(input);
+      const note = getNoteByPath(notePath);
+      if (!note || note.content === '') {
+        console.error(`Error: note has no stored text: ${notePath}`);
+        process.exit(2);
+      }
+      const outline = buildOutline(notePath, note.content, limit);
+      if (outline.entries.length === 0) {
+        console.error(`No headings found in ${outline.kind} note: ${notePath}`);
+        process.exit(1);
+      }
+      if (opts.json) {
+        console.log(JSON.stringify(outline, null, 2));
+        return;
+      }
+      console.log(formatOutline(outline).join('\n'));
+    } finally {
+      closeDb();
+    }
+  });
+
+interface FindOpts {
+  patterns?: string;
+  files?: boolean;
+  json?: boolean;
+  limit?: string;
+}
+
+program
+  .command('find <pattern>')
+  .description('Find candidate directories (and with --files, files) among indexed paths')
+  .option('--patterns <globs>', 'Extra comma-separated globs, matched alongside <pattern>')
+  .option('--files', 'Match file names as well as directory names')
+  .option('--json', 'Output as a JSON array')
+  .option('--limit <n>', 'Maximum matches to print; 0 means no limit', '0')
+  .action(async (pattern: string, opts: FindOpts) => {
+    let patterns: RegExp[];
+    let limit: number;
+    try {
+      patterns = compilePathPatterns([pattern, opts.patterns].filter(Boolean).join(','));
+      limit = parseCliIntegerOption('--limit', opts.limit ?? '0', { min: 0 });
+    } catch (err) {
+      failCliValidation(err, 2);
+    }
+    await init();
+    let matches: string[];
+    try {
+      matches = findPathMatches(listIndexedPaths(), patterns, { files: opts.files ?? false });
+    } finally {
+      closeDb();
+    }
+    if (limit > 0) matches = matches.slice(0, limit);
+    if (matches.length === 0) process.exitCode = 1;
+    if (opts.json) {
+      console.log(JSON.stringify(matches, null, 2));
+      return;
+    }
+    if (matches.length > 0) console.log(matches.join('\n'));
+  });
+
+interface GrepOpts {
+  ignoreCase?: boolean;
+  context?: string;
+  after?: string;
+  before?: string;
+  limit?: string;
+  onlyPaths?: boolean;
+  json?: boolean;
+}
+
+/** -C sets both sides, then -A/-B win for the side they name. */
+function grepWindow(opts: GrepOpts): { before: number; after: number } {
+  const context =
+    opts.context !== undefined ? parseCliIntegerOption('-C', opts.context, { min: 0 }) : 0;
+  const before =
+    opts.before !== undefined ? parseCliIntegerOption('-B', opts.before, { min: 0 }) : context;
+  const after =
+    opts.after !== undefined ? parseCliIntegerOption('-A', opts.after, { min: 0 }) : context;
+  return { before, after };
+}
+
+program
+  .command('grep <regex> [paths...]')
+  .description('Search the text of every indexed note, including PDF/Office/transcript bodies')
+  .option('-i, --ignore-case', 'Case-insensitive match')
+  .option('-C, --context <n>', 'Show n lines before and after each hit')
+  .option('-A, --after <n>', 'Show n lines after each hit')
+  .option('-B, --before <n>', 'Show n lines before each hit')
+  .option('--limit <n>', 'Stop after n hits; 0 means no limit', '0')
+  .option('--only-paths', 'Output matching note paths one per line')
+  .option('--json', 'Output as a JSON array of {path, line, text}')
+  .action(async (source: string, prefixes: string[], opts: GrepOpts) => {
+    let pattern: RegExp;
+    let window: { before: number; after: number };
+    let limit: number;
+    try {
+      pattern = compileGrepPattern(source, opts.ignoreCase ?? false);
+      window = grepWindow(opts);
+      limit = parseCliIntegerOption('--limit', opts.limit ?? '0', { min: 0 });
+    } catch (err) {
+      failCliValidation(err, 2);
+    }
+    await init();
+    let outcome: ReturnType<typeof grepIndex>;
+    try {
+      outcome = grepIndex(pattern, { ...window, limit, prefixes });
+    } finally {
+      closeDb();
+    }
+    const { matches, ranges } = outcome;
+    if (matches.length === 0) process.exitCode = 1;
+    if (opts.json) {
+      console.log(JSON.stringify(matches, null, 2));
+      return;
+    }
+    if (opts.onlyPaths) {
+      const paths = grepPaths(matches);
+      if (paths.length > 0) console.log(paths.join('\n'));
+      return;
+    }
+    const lines = formatGrepRanges(ranges, window.before > 0 || window.after > 0);
+    if (lines.length > 0) console.log(lines.join('\n'));
   });
 
 program

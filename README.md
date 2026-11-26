@@ -30,6 +30,32 @@ bmd read <path>             # 层放行：Wiki/Rules/Templates/Inbox；Resources
 
 退出码：搜索 有结果 `0` / 无匹配 `1` / 异常 `2`；`reindex` 成功 `0` / 有失败文件 `1`。
 
+## 检查型子命令：outline / find / grep
+
+三者都直接读 `.bmd.db` 的索引正文，不重新解析源文件，因此 PDF 书签、Office 抽取文本、音视频转写都能直接查。
+
+```bash
+# 标题结构：层级 标题 L起-L止；PDF 用书签转出的 ## 标题；音视频输出 mm:ss 首 60 字
+bmd outline "Wiki/deliverables/beyond-md-功能范围与取舍-方案.md"
+bmd outline "Archive/SCHOOL/大三/大三上/assets/Bishop-Pattern-Recognition-and-20250107231923-98fdkru.pdf" --limit 10
+bmd outline "Archive/SCHOOL/大一/数据结构/assets/p232平衡二叉树的构造-20250107223434-yhboybt.mp4" --limit 3
+
+# 候选目录：只从索引里已知的路径推导，不扫盘；不带 */? 时按 *pattern* 处理
+bmd find knowledge-vault
+bmd find vault --patterns "Memory/facts,Archive" --json
+bmd find identity --files          # 同时匹配文件名
+
+# 全库正文正则：PDF / Office / 转写都能命中
+bmd grep "notes_without_chunks"
+bmd grep "target|缓存" -i -C 2 --limit 20
+bmd grep "缓存" Wiki/ --only-paths
+```
+
+- `outline`：找不到文件 / 无正文 → `2`；正文里没有任何标题 → `1`。音频/视频按 `[mm:ss]` 行输出。
+- `find`：去重后按「层级浅→深、同层按名字」排序；没匹配 → `1`。
+- `grep`：输出 `path:line: text`，`-C/-A/-B` 的上下文行用 `path-line- text`，不同命中块之间以 `--` 分隔；非法正则 → `2`，无命中 → `1`。`--limit 0`（默认）不限，`--limit N` 达到即停。
+- 三者都跳过正文为空的 note（`status` 里 `notes_without_chunks` 那部分），`bmd search` 行为不变。
+
 ## 索引范围
 
 - **md**：原有能力全保留（tag、aliases、wikilink、markdown 链接、frontmatter、增量、watch）。
