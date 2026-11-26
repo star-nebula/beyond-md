@@ -1,18 +1,20 @@
 import { spawn } from 'node:child_process';
+import { existsSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import type { OfflineRecognizer } from 'sherpa-onnx-node';
 import type { ExtractResult } from './types.js';
 
 const SAMPLE_RATE = 16_000;
 const WINDOW_SECONDS = 20;
 
-type AsrPipeline = (
-  audio: Float32Array,
-  options: { language: string; task: string },
-) => Promise<{ text: string }>;
+const SENSE_VOICE_MODEL_FILE = 'model.int8.onnx';
+const SENSE_VOICE_TOKENS_FILE = 'tokens.txt';
+const SENSE_VOICE_DOWNLOAD_URL =
+  'https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/' +
+  'sherpa-onnx-sense-voice-zh-en-ja-ko-yue-int8-2024-07-17.tar.bz2';
 
-let asrPromise: Promise<AsrPipeline> | undefined;
-let inferenceChain: Promise<unknown> = Promise.resolve();
+let recognizerPromise: Promise<OfflineRecognizer> | undefined;
 
 function executable(name: 'ffmpeg' | 'ffprobe'): string {
   const configured = name === 'ffmpeg' ? process.env.BMD_FFMPEG_PATH : process.env.BMD_FFPROBE_PATH;
@@ -99,24 +101,76 @@ async function decodeWindow(filePath: string, start: number): Promise<Float32Arr
   return new Float32Array(copy);
 }
 
-async function loadAsr(): Promise<AsrPipeline> {
-  asrPromise ??= (async () => {
-    const { pipeline, env } = await import('@huggingface/transformers');
-    env.cacheDir =
-      process.env.BMD_MODEL_CACHE?.trim() || path.join(os.homedir(), '.cache', 'bmd-models');
-    const asr = (await pipeline('automatic-speech-recognition', 'onnx-community/whisper-small', {
-      dtype: 'q8',
-    })) as unknown as AsrPipeline;
-    return asr;
-  })();
-  return asrPromise;
+function senseVoiceModelDir(): string {
+  return (
+    process.env.BMD_ASR_MODEL_DIR?.trim() ||
+    path.join(os.homedir(), '.cache', 'bmd-models', 'sense-voice')
+  );
 }
 
-/** One ONNX inference at a time: concurrent windows would thrash the CPU session. */
-function transcribeWindow(asr: AsrPipeline, audio: Float32Array): Promise<{ text: string }> {
-  const next = inferenceChain.then(() => asr(audio, { language: 'zh', task: 'transcribe' }));
-  inferenceChain = next.catch(() => undefined);
-  return next;
+/**
+ * Fail loudly when the model is missing: an indexing run must never degrade into a
+ * silent `fetch failed` after the user has waited through hundreds of files.
+ */
+function assertSenseVoiceModel(dir: string): void {
+  const missing = [SENSE_VOICE_MODEL_FILE, SENSE_VOICE_TOKENS_FILE].filter(
+    (file) => !existsSync(path.join(dir, file)),
+  );
+  if (missing.length === 0) return;
+  throw new Error(
+    `SenseVoice ASR model is missing from ${dir} (need ${missing.join(', ')}).\n` +
+      `Download and extract ${SENSE_VOICE_DOWNLOAD_URL} into that directory, ` +
+      `or set BMD_ASR_MODEL_DIR to a directory that already holds the extracted model.`,
+  );
+}
+
+async function loadSenseVoice(): Promise<OfflineRecognizer> {
+  recognizerPromise ??= (async () => {
+    const dir = senseVoiceModelDir();
+    assertSenseVoiceModel(dir);
+    // Imported lazily so the ~200MB native binary and model are only touched when a
+    // media file actually needs transcription. The package is CommonJS and only its
+    // default export survives ESM interop, so read the class off `default`.
+    const { default: sherpa } = await import('sherpa-onnx-node');
+    const Recognizer = sherpa.OfflineRecognizer;
+    return new Recognizer({
+      featConfig: { sampleRate: SAMPLE_RATE, featureDim: 80 },
+      modelConfig: {
+        senseVoice: {
+          model: path.join(dir, SENSE_VOICE_MODEL_FILE),
+          language: 'auto',
+          useInverseTextNormalization: 1,
+        },
+        tokens: path.join(dir, SENSE_VOICE_TOKENS_FILE),
+        numThreads: Math.max(1, Math.min(4, os.cpus().length - 1)),
+        provider: 'cpu',
+        debug: 0,
+      },
+    });
+  })();
+  return recognizerPromise;
+}
+
+/**
+ * SenseVoice reports the detected language as `<|zh|>`; the greeting and trailing
+ * event tags are stripped so `meta.lang` stays a plain language code.
+ */
+function normalizeLang(lang: string | undefined): string | undefined {
+  const cleaned = lang?.replace(/^<\|(.+)\|>$/, '$1').trim();
+  if (!cleaned || cleaned === 'nospeech') return undefined;
+  return cleaned;
+}
+
+/** One synchronous inference: SenseVoice decode blocks, so windows can never overlap. */
+function transcribeWindow(
+  recognizer: OfflineRecognizer,
+  audio: Float32Array,
+): { text: string; lang?: string } {
+  const stream = recognizer.createStream();
+  stream.acceptWaveform({ samples: audio, sampleRate: SAMPLE_RATE });
+  recognizer.decode(stream);
+  const result = recognizer.getResult(stream);
+  return { text: result.text ?? '', lang: result.lang };
 }
 
 function stamp(seconds: number): string {
@@ -130,23 +184,30 @@ export async function extractMedia(filePath: string): Promise<ExtractResult> {
   const { hasAudio, duration } = await probeMedia(filePath);
   if (!hasAudio) return { text: '', meta: { note: '没有音轨，跳过转写', duration } };
 
-  const asr = await loadAsr();
+  const recognizer = await loadSenseVoice();
   const lines: string[] = [];
   let previous = '';
   let windows = 0;
+  let lang: string | undefined;
   for (let start = 0; start < duration; start += WINDOW_SECONDS) {
     const audio = await decodeWindow(filePath, start);
     if (audio.length === 0) continue;
-    const result = await transcribeWindow(asr, audio);
+    const result = transcribeWindow(recognizer, audio);
     const text = result.text.trim();
     windows++;
     if (!text || text === previous) continue;
     previous = text;
+    lang ??= normalizeLang(result.lang);
     lines.push(`[${stamp(start)}] ${text}`);
   }
 
   return {
     text: lines.join('\n'),
-    meta: { duration: Math.round(duration * 10) / 10, windows, model: 'whisper-small' },
+    meta: {
+      duration: Math.round(duration * 10) / 10,
+      windows,
+      model: 'sense-voice-int8',
+      ...(lang ? { lang } : {}),
+    },
   };
 }
