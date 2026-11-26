@@ -125,13 +125,24 @@ function assertSenseVoiceModel(dir: string): void {
 }
 
 async function loadSenseVoice(): Promise<OfflineRecognizer> {
-  recognizerPromise ??= (async () => {
-    const dir = senseVoiceModelDir();
-    assertSenseVoiceModel(dir);
-    // Imported lazily so the ~200MB native binary and model are only touched when a
-    // media file actually needs transcription. The package is CommonJS and only its
-    // default export survives ESM interop, so read the class off `default`.
-    const { default: sherpa } = await import('sherpa-onnx-node');
+  if (recognizerPromise === undefined) {
+    // A failed load must not be cached: the user may install the model, or watch mode
+    // may run long enough for that, and every later media file deserves a fresh look.
+    recognizerPromise = createSenseVoice().catch((error: unknown) => {
+      recognizerPromise = undefined;
+      throw error;
+    });
+  }
+  return recognizerPromise;
+}
+
+function createSenseVoice(): Promise<OfflineRecognizer> {
+  const dir = senseVoiceModelDir();
+  assertSenseVoiceModel(dir);
+  // Imported lazily so the ~200MB native binary and model are only touched when a
+  // media file actually needs transcription. The package is CommonJS and only its
+  // default export survives ESM interop, so read the class off `default`.
+  return import('sherpa-onnx-node').then(({ default: sherpa }) => {
     const Recognizer = sherpa.OfflineRecognizer;
     return new Recognizer({
       featConfig: { sampleRate: SAMPLE_RATE, featureDim: 80 },
@@ -147,8 +158,7 @@ async function loadSenseVoice(): Promise<OfflineRecognizer> {
         debug: 0,
       },
     });
-  })();
-  return recognizerPromise;
+  });
 }
 
 /**

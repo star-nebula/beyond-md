@@ -47,7 +47,7 @@ bmd read <path>             # 层放行：Wiki/Rules/Templates/Inbox；Resources
 | DB          | 库根 `.bmd.db`（与 ohs 的 `.obsidian-hybrid-search.db` 分开）                                                     |
 | 内置 ignore | `.obsidian/**`、`.trash/**`、`.raw_sessions/**`、`.sync_temp_dir/**`、`**/__pycache__/**`、`*.canvas`、`.bmd.db*` |
 | 模型        | `Xenova/multilingual-e5-small`（384 维，离线）                                                                    |
-| 媒体模型    | `onnx-community/whisper-small`（q8，首次约 241 MB，`BMD_MODEL_CACHE` 可改目录）                                   |
+| 媒体模型    | sherpa-onnx SenseVoice int8（约 228 MB，默认 `~/.cache/bmd-models/sense-voice/`，`BMD_ASR_MODEL_DIR` 可改目录）   |
 | 媒体解码    | 需要 `ffmpeg` / `ffprobe` 在 PATH；可用 `BMD_FFMPEG_PATH` / `BMD_FFPROBE_PATH` 指定                               |
 
 `Resources/` 与 `Attachments/` **不排除**（与 Linkly 对等；噪声用 `--scope -目录`、`--threshold` 抑制）。
