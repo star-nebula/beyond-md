@@ -16,6 +16,12 @@ interface FilterOptions {
   tag?: string | string[];
   scope?: string | string[];
   frontmatter?: string | string[];
+  /**
+   * Substring match on a frontmatter field value, in the same `field:value` form as
+   * `frontmatter`. `category:知识库` matches the value `知识库运维`; `frontmatter`
+   * only ever matches whole values.
+   */
+  frontmatterContains?: string | string[];
 }
 
 /**
@@ -88,6 +94,27 @@ function frontmatterClause(value: string, params: Array<string | number>): strin
   return `EXISTS (SELECT 1 FROM note_frontmatter_fields f WHERE f.note_id = n.id AND f.field = ? AND f.value_norm = ?)`;
 }
 
+/** LIKE metacharacters in user input must match literally. */
+function escapeLike(value: string): string {
+  return value.replace(/[\\%_]/g, '\\$&');
+}
+
+/**
+ * Substring twin of `frontmatterClause`. `value_norm` holds the lowercased value, and
+ * the caller lowercases the needle to match — SQLite's default LIKE is already
+ * case-insensitive for ASCII, but relying on that would break the moment
+ * `PRAGMA case_sensitive_like` is on.
+ */
+function frontmatterContainsClause(
+  value: string,
+  params: Array<string | number>,
+): string | null {
+  const colon = value.indexOf(':');
+  if (colon === -1) return null;
+  params.push(value.slice(0, colon).toLowerCase(), `%${escapeLike(value.slice(colon + 1).toLowerCase())}%`);
+  return `EXISTS (SELECT 1 FROM note_frontmatter_fields f WHERE f.note_id = n.id AND f.field = ? AND f.value_norm LIKE ? ESCAPE '\\')`;
+}
+
 /**
  * Prefix match as an index range rather than LIKE.
  *
@@ -115,7 +142,8 @@ export function buildFilterPredicate(options: FilterOptions): FilterPredicate {
   if (
     !hasFilterValue(options.tag) &&
     !hasFilterValue(options.scope) &&
-    !hasFilterValue(options.frontmatter)
+    !hasFilterValue(options.frontmatter) &&
+    !hasFilterValue(options.frontmatterContains)
   ) {
     return empty;
   }
@@ -145,6 +173,25 @@ export function buildFilterPredicate(options: FilterOptions): FilterPredicate {
   }
   for (const f of fm.excludes) {
     const c = frontmatterClause(f, params);
+    if (c !== null) clauses.push(`NOT ${c}`);
+  }
+
+  // Same include/exclude conventions as `frontmatter`, but matching a substring of
+  // the value — that is what CLI `--category 知识库运维` means against a value that
+  // spells `知识库运维` out in full only sometimes.
+  const fmContains = partition(
+    hasFilterValue(options.frontmatterContains) ? asArray(options.frontmatterContains) : [],
+  );
+  const fmContainsIncludes = fmContains.includes
+    .map((f) => frontmatterContainsClause(f, params))
+    .filter((c): c is string => c !== null);
+  if (fmContains.includes.length > 0 && fmContainsIncludes.length === 0) {
+    clauses.push('0');
+  } else {
+    clauses.push(...fmContainsIncludes);
+  }
+  for (const f of fmContains.excludes) {
+    const c = frontmatterContainsClause(f, params);
     if (c !== null) clauses.push(`NOT ${c}`);
   }
 

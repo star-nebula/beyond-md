@@ -324,13 +324,20 @@ async function readStableSource(fullPath: string, stat: Stats): Promise<StableSo
   const document = isDocumentSource(fullPath);
   for (let attempt = 0; attempt < 2; attempt++) {
     if (document) {
-      const buffer = await readFile(fullPath);
+      // Small documents are read once and handed to the extractor; large ones are
+      // hashed from disk in chunks and extracted from the path, so a 500MB PDF never
+      // materializes in memory just to be fingerprinted.
+      const buffer = stat.size <= DOCUMENT_BUFFER_LIMIT_BYTES ? await readFile(fullPath) : undefined;
       const current = statSync(fullPath);
       if (current.mtimeMs !== stat.mtimeMs || current.size !== stat.size) {
         stat = current;
         continue;
       }
-      const extracted = await extractDocument(fullPath, buffer, contentHash(buffer));
+      const extracted = await extractDocument(
+        fullPath,
+        buffer,
+        buffer ? contentHash(buffer) : undefined,
+      );
       const after = statSync(fullPath);
       if (after.mtimeMs !== stat.mtimeMs || after.size !== stat.size) {
         stat = after;
@@ -893,6 +900,14 @@ export function formatDuration(seconds: number): string {
 const PROGRESS_BAR_WIDTH = 20;
 // Number of completed batches to wait before showing ETA (lets the rate stabilise)
 const ETA_WARMUP_BATCHES = 3;
+
+/**
+ * Documents above this size are fingerprinted and extracted from the path instead of
+ * being loaded whole. Office/PDF extractors need the bytes in memory to parse, so the
+ * ceiling is generous; it exists so a multi-hundred-MB scan or video cannot make the
+ * indexer allocate it twice (once for the hash, once for the extractor).
+ */
+const DOCUMENT_BUFFER_LIMIT_BYTES = 32 * 1024 * 1024;
 
 export function renderProgressLine(processed: number, total: number, etaStr: string): string {
   const pct = total > 0 ? processed / total : 1;

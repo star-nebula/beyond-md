@@ -1513,6 +1513,71 @@ export function filterNotePathsByFrontmatter(
   return matched;
 }
 
+/**
+ * Substring twin of `filterNotePathsByFrontmatter`: each `field:value` entry matches
+ * when any stored value of that field contains `value`. Used by the no-query
+ * filter-only path, which has no retrieval arm to push a predicate into.
+ */
+export function filterNotePathsByFrontmatterContains(
+  paths: string[],
+  frontmatter: string | string[],
+): Set<string> {
+  if (paths.length === 0) return new Set();
+
+  const db = getDb();
+  const filters = Array.isArray(frontmatter) ? frontmatter : [frontmatter];
+  const escapeLike = (value: string): string => value.replace(/[\\%_]/g, '\\$&');
+  const pushParams = (value: string, params: string[]): void => {
+    const colonIdx = value.indexOf(':');
+    if (colonIdx === -1) return;
+    params.push(value.slice(0, colonIdx).toLowerCase());
+    params.push(`%${escapeLike(value.slice(colonIdx + 1).toLowerCase())}%`);
+  };
+
+  const includes = filters.filter((f) => !f.startsWith('-'));
+  const includesWithValue = includes.filter((f) => f.indexOf(':') !== -1);
+  if (includes.length > 0 && includesWithValue.length === 0) return new Set();
+
+  const includeClauses: string[] = [];
+  const includeParams: string[] = [];
+  for (const value of includesWithValue) {
+    pushParams(value, includeParams);
+    includeClauses.push(
+      `EXISTS (SELECT 1 FROM note_frontmatter_fields f WHERE f.note_id = n.id AND f.field = ? AND f.value_norm LIKE ? ESCAPE '\\')`,
+    );
+  }
+
+  const excludeClauses: string[] = [];
+  const excludeParams: string[] = [];
+  for (const value of filters.filter((f) => f.startsWith('-')).map((f) => f.slice(1))) {
+    if (value.indexOf(':') === -1) continue;
+    pushParams(value, excludeParams);
+    excludeClauses.push(
+      `NOT EXISTS (SELECT 1 FROM note_frontmatter_fields f WHERE f.note_id = n.id AND f.field = ? AND f.value_norm LIKE ? ESCAPE '\\')`,
+    );
+  }
+
+  const includeClause = includeClauses.length > 0 ? includeClauses.join(' AND ') : '1';
+  const excludeClause = excludeClauses.length > 0 ? excludeClauses.join(' AND ') : '1';
+
+  const matched = new Set<string>();
+  for (const batch of batchPaths(paths)) {
+    const pathPlaceholders = batch.map(() => '?').join(', ');
+    const rows = db
+      .prepare(
+        `SELECT n.path
+       FROM notes n
+       WHERE n.path IN (${pathPlaceholders})
+         AND ${excludeClause}
+         AND ${includeClause}`,
+      )
+      .all(...batch, ...excludeParams, ...includeParams) as Array<{ path: string }>;
+    for (const row of rows) matched.add(row.path);
+  }
+
+  return matched;
+}
+
 export function getMatchingNotesByFrontmatter(
   frontmatter: string | string[],
   limit: number,

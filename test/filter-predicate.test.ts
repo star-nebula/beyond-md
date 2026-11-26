@@ -15,6 +15,7 @@ const {
   getDb,
   filterNotePathsByTag,
   filterNotePathsByFrontmatter,
+  filterNotePathsByFrontmatterContains,
 } = await import('./helpers/owned-storage.js');
 const { buildFilterPredicate, hasFilterValue } =
   await import('../src/contracts/filter-predicate.js');
@@ -42,6 +43,13 @@ const NOTES = [
   { path: '100%/percent.md', tags: [], fm: {} },
   { path: 'проекты/новый.md', tags: ['mark/aggregator'], fm: { status: '🟦' } },
   { path: 'top.md', tags: [], fm: {} },
+  // Substring fixtures: the category is an array in real notes (`--category 知识库运维`
+  // must match this), and the value with LIKE metacharacters pins the escaping.
+  {
+    path: 'base/notes/omega.md',
+    tags: ['meta'],
+    fm: { category: ['📚 个人知识管理', '知识库运维', 'mark_100%'] },
+  },
   // Decomposing fixture. Every other value here is NFD-invariant, so without this row
   // all three normalization decisions are untestable: adding NFD to the frontmatter
   // clause, or removing it from the tag or scope clause, would each go unnoticed.
@@ -102,6 +110,10 @@ function viaJs(options: FilterOptions): string[] {
   }
   if (hasFilterValue(options.frontmatter)) {
     const allowed = filterNotePathsByFrontmatter(paths, options.frontmatter!);
+    paths = paths.filter((p) => allowed.has(p));
+  }
+  if (hasFilterValue(options.frontmatterContains)) {
+    const allowed = filterNotePathsByFrontmatterContains(paths, options.frontmatterContains!);
     paths = paths.filter((p) => allowed.has(p));
   }
   return paths.sort(byCodeUnit);
@@ -172,6 +184,51 @@ describe('buildFilterPredicate — scope parity', () => {
   ])('scope %j matches matchesScopeFilter', (scope) => {
     const expected = ALL.filter((p) => matchesScopeFilter(p, scope)).sort(byCodeUnit);
     assert.deepEqual(viaPredicate({ scope }), expected);
+  });
+});
+
+describe('buildFilterPredicate — frontmatter substring parity', () => {
+  it.each([
+    ['category:知识库'],
+    ['category:知识库运维'],
+    // An array value: every element is a separate stored row, so a substring of one
+    // element still matches the note.
+    ['category:个人知识'],
+    // Case folding and LIKE metacharacters must both behave literally.
+    ['CATEGORY:知识库'],
+    ['category:mark_100%'],
+    ['category:mark_100'],
+    ['category:_100%'],
+    ['-category:知识库'],
+    [['category:知识库', '-category:个人知识']],
+    ['not-a-pair'],
+    ['-not-a-pair'],
+    [['-not-a-pair', '-also-bad']],
+    // No note has this field at all — a substring clause must not degenerate to "any
+    // frontmatter at all".
+    ['type:故障'],
+  ])('frontmatterContains %j matches filterNotePathsByFrontmatterContains', (fm) => {
+    const expected = [...filterNotePathsByFrontmatterContains(ALL, fm)].sort(byCodeUnit);
+    assert.deepEqual(viaPredicate({ frontmatterContains: fm }), expected);
+  });
+
+  it('is not interchangeable with whole-value frontmatter matching', () => {
+    // The whole point of the separate kind: `知识库` must match the note whose stored
+    // value is `知识库运维`, which `frontmatter:category:知识库` cannot.
+    assert.deepEqual(viaPredicate({ frontmatter: 'category:知识库' }), []);
+    assert.deepEqual(viaPredicate({ frontmatterContains: 'category:知识库' }), [
+      'base/notes/omega.md',
+    ]);
+  });
+
+  it('composes with whole-value frontmatter on different fields', () => {
+    const options: FilterOptions = {
+      frontmatter: 'status:active',
+      frontmatterContains: 'category:知识库',
+    };
+    // alpha/delta have status:active but no category; omega has the category but no status.
+    assert.deepEqual(viaPredicate(options), []);
+    assert.deepEqual(viaPredicate(options), viaJs(options));
   });
 });
 

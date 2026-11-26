@@ -6,7 +6,6 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 import pc from 'picocolors';
-import { parse as parseYaml } from 'yaml';
 import { readCachedDocumentText } from '../content/document-source.js';
 import { isDocumentSource } from '../content/source-formats.js';
 import { parseCliIntegerOption, parseCliNumberOption } from '../contracts/boundary-validation.js';
@@ -23,7 +22,6 @@ import {
   applyDbConfigDefaults,
   closeDb,
   getFailedChunks,
-  getNoteByPath,
   getNotesNeedingRepair,
   getStats,
   getStoredEmbeddingDim,
@@ -229,34 +227,26 @@ function colorScore(score: number): string {
   return pc.blackBright(s);
 }
 
-function frontmatterText(value: unknown): string {
-  if (typeof value === 'string') return value;
-  if (typeof value === 'number' || typeof value === 'boolean') return String(value);
-  if (Array.isArray(value)) return value.map(frontmatterText).filter(Boolean).join(' ');
-  return '';
-}
-
-/** --type / --category map onto indexed frontmatter, mirroring vault_read knowledge. */
-function filterResultsByFrontmatter<T extends { path: string }>(
-  results: T[],
-  type: string | undefined,
-  category: string | undefined,
-): T[] {
-  return results.filter((result) => {
-    const row = getNoteByPath(result.path);
-    if (!row) return false;
-    let frontmatter: Record<string, unknown> = {};
-    try {
-      const parsed: unknown = parseYaml(row.frontmatter);
-      if (parsed && typeof parsed === 'object') frontmatter = parsed as Record<string, unknown>;
-    } catch {
-      frontmatter = {};
-    }
-    if (type !== undefined && frontmatterText(frontmatter.type) !== type) return false;
-    if (category !== undefined && !frontmatterText(frontmatter.category).includes(category))
-      return false;
-    return true;
-  });
+/**
+ * --type / --category map onto indexed frontmatter, mirroring vault_read knowledge.
+ *
+ * Both are pushed into the retrieval predicate as `field:value` filters: `--type` is
+ * a whole-value match, `--category` a substring one. Filtering AFTER retrieval is what
+ * made a narrow filter return nothing at the default limit — the pool had already been
+ * truncated before the filter ever ran.
+ */
+function frontmatterFiltersFor(opts: SearchOpts): {
+  frontmatter: string[] | undefined;
+  frontmatterContains: string[] | undefined;
+} {
+  const frontmatter = [...opts.frontmatter, ...opts.prop];
+  if (opts.type !== undefined) frontmatter.push(`type:${opts.type}`);
+  const frontmatterContains =
+    opts.category !== undefined ? [`category:${opts.category}`] : undefined;
+  return {
+    frontmatter: frontmatter.length > 0 ? frontmatter : undefined,
+    frontmatterContains,
+  };
 }
 
 /** Format tags and aliases into a single TAGS/ALIASES cell for --extended output. */
@@ -460,10 +450,13 @@ program
   .option('--category <category>', 'Filter results by frontmatter category substring')
   .action(async (queries: string[], opts: SearchOpts) => {
     const effectiveInput = opts.path ?? queries[0];
-    const frontmatterFilters = [...opts.frontmatter, ...opts.prop];
+    const { frontmatter: frontmatterFilters, frontmatterContains } = frontmatterFiltersFor(opts);
     const scopeFilters = [...opts.scope, ...opts.folder];
     const hasFilters =
-      frontmatterFilters.length > 0 || opts.tag.length > 0 || scopeFilters.length > 0;
+      (frontmatterFilters?.length ?? 0) > 0 ||
+      (frontmatterContains?.length ?? 0) > 0 ||
+      opts.tag.length > 0 ||
+      scopeFilters.length > 0;
     if (!effectiveInput && !hasFilters) {
       program.help();
       return;
@@ -511,7 +504,8 @@ program
         limit: exactFulltext ? 0 : parsedLimit,
         threshold,
         tag: opts.tag.length > 0 ? opts.tag : undefined,
-        frontmatter: frontmatterFilters.length > 0 ? frontmatterFilters : undefined,
+        frontmatter: frontmatterFilters,
+        frontmatterContains,
         related: opts.related ?? false,
         depth,
         direction: opts.direction,
@@ -527,9 +521,6 @@ program
       throw err;
     }
 
-    if (opts.type !== undefined || opts.category !== undefined) {
-      results = filterResultsByFrontmatter(results, opts.type, opts.category);
-    }
     if (opts.mode === 'fulltext' && !isFilterOnlyMode) {
       results = filterFulltextPhrase(results, effectiveInput ?? '');
       if (parsedLimit > 0) results = results.slice(0, parsedLimit);

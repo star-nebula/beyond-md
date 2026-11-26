@@ -29,6 +29,7 @@ import {
   assertEmbeddingModelCompatible,
   EmbeddingModelMismatchError,
   filterNotePathsByFrontmatter,
+  filterNotePathsByFrontmatterContains,
   filterNotePathsByTag,
   getBacklinksForPaths,
   getChunkEmbeddingSourceByPath,
@@ -139,6 +140,8 @@ export interface SearchOptions {
   threshold?: number;
   tag?: string | string[];
   frontmatter?: string | string[];
+  /** Substring match on frontmatter values, same `field:value` form as `frontmatter`. */
+  frontmatterContains?: string | string[];
   related?: boolean;
   depth?: number;
   direction?: 'outgoing' | 'backlinks' | 'both';
@@ -207,6 +210,17 @@ function applyTagFilter(results: RawResult[], tag: string | string[]): RawResult
 
 function applyFrontmatterFilter(results: RawResult[], frontmatter: string | string[]): RawResult[] {
   const allowedPaths = filterNotePathsByFrontmatter(
+    results.map((result) => result.path),
+    frontmatter,
+  );
+  return results.filter((result) => allowedPaths.has(result.path));
+}
+
+function applyFrontmatterContainsFilter(
+  results: RawResult[],
+  frontmatter: string | string[],
+): RawResult[] {
+  const allowedPaths = filterNotePathsByFrontmatterContains(
     results.map((result) => result.path),
     frontmatter,
   );
@@ -1120,6 +1134,9 @@ function cacheKey(input: string, options: SearchOptions): string {
   const fmStr = Array.isArray(options.frontmatter)
     ? options.frontmatter.join(',')
     : (options.frontmatter ?? '');
+  const fmContainsStr = Array.isArray(options.frontmatterContains)
+    ? options.frontmatterContains.join(',')
+    : (options.frontmatterContains ?? '');
   // Include reranker model so that changing RERANKER_MODEL invalidates the cache
   const rerankStr = options.rerank ? config.rerankerModel : '';
   const queriesStr = options.queries && options.queries.length > 1 ? options.queries.join('|') : '';
@@ -1128,7 +1145,7 @@ function cacheKey(input: string, options: SearchOptions): string {
   //   getDbVersion() — shared via SQLite settings; any process that modifies the DB
   //                    bumps it, invalidating caches in all other processes.
   //   localVersion   — in-process counter; bumpIndexVersion() for test-suite isolation.
-  return `v${getDbVersion()}_${getIndexVersion()}\0${activeModelName()}\0${getStoredModel()}\0${input}\0${options.mode ?? ''}\0${scopeStr}\0${options.limit ?? ''}\0${options.threshold ?? ''}\0${tagStr}\0${fmStr}\0${options.snippetLength ?? ''}\0${options.notePath ?? ''}\0${rerankStr}\0${queriesStr}\0${anchorsStr}`;
+  return `v${getDbVersion()}_${getIndexVersion()}\0${activeModelName()}\0${getStoredModel()}\0${input}\0${options.mode ?? ''}\0${scopeStr}\0${options.limit ?? ''}\0${options.threshold ?? ''}\0${tagStr}\0${fmStr}\0${fmContainsStr}\0${options.snippetLength ?? ''}\0${options.notePath ?? ''}\0${rerankStr}\0${queriesStr}\0${anchorsStr}`;
 }
 
 // eslint-disable-next-line sonarjs/cognitive-complexity -- primary search entry-point; complexity is inherent in the multi-mode, multi-filter pipeline
@@ -1169,7 +1186,10 @@ export async function search(input: string, options: SearchOptions = {}): Promis
     const fmStr = Array.isArray(options.frontmatter)
       ? options.frontmatter.join(',')
       : (options.frontmatter ?? '');
-    const key = `related\0v${getDbVersion()}_${getIndexVersion()}\0${resolvedPath}\0${maxDepth}\0${direction}\0${linkType}\0${snippetLength}\0${scopeStr}\0${tagStr}\0${fmStr}`;
+    const fmContainsStr = Array.isArray(options.frontmatterContains)
+      ? options.frontmatterContains.join(',')
+      : (options.frontmatterContains ?? '');
+    const key = `related\0v${getDbVersion()}_${getIndexVersion()}\0${resolvedPath}\0${maxDepth}\0${direction}\0${linkType}\0${snippetLength}\0${scopeStr}\0${tagStr}\0${fmStr}\0${fmContainsStr}`;
     const cached = searchCache.get(key);
     if (cached) return cached;
     let related = searchRelated(resolvedPath, maxDepth, direction, snippetLength, linkType);
@@ -1188,6 +1208,13 @@ export async function search(input: string, options: SearchOptions = {}): Promis
       const allowedPaths = filterNotePathsByFrontmatter(
         related.map((result) => result.path),
         options.frontmatter!,
+      );
+      related = related.filter((result) => allowedPaths.has(result.path));
+    }
+    if (hasFilterValue(options.frontmatterContains)) {
+      const allowedPaths = filterNotePathsByFrontmatterContains(
+        related.map((result) => result.path),
+        options.frontmatterContains!,
       );
       related = related.filter((result) => allowedPaths.has(result.path));
     }
@@ -1213,10 +1240,15 @@ export async function search(input: string, options: SearchOptions = {}): Promis
   // Filter-only mode: no text query, but filters present (frontmatter, tag, scope)
   // Return all matching notes sorted by title
   const hasFrontmatterFilter = hasFilterValue(options.frontmatter);
+  const hasFrontmatterContainsFilter = hasFilterValue(options.frontmatterContains);
   const hasTagFilter = hasFilterValue(options.tag);
   const hasScopeFilter = hasFilterValue(options.scope);
 
-  if (!input && !isPathLookup && (hasFrontmatterFilter || hasTagFilter || hasScopeFilter)) {
+  if (
+    !input &&
+    !isPathLookup &&
+    (hasFrontmatterFilter || hasFrontmatterContainsFilter || hasTagFilter || hasScopeFilter)
+  ) {
     const fmKey = cacheKey('', options);
     const cachedFm = searchCache.get(fmKey);
     if (cachedFm) return cachedFm;
@@ -1263,6 +1295,9 @@ export async function search(input: string, options: SearchOptions = {}): Promis
     // Apply frontmatter filter
     if (hasFrontmatterFilter) {
       fmResults = applyFrontmatterFilter(fmResults, options.frontmatter!);
+    }
+    if (hasFrontmatterContainsFilter) {
+      fmResults = applyFrontmatterContainsFilter(fmResults, options.frontmatterContains!);
     }
 
     // Apply limit (0 = no limit)
