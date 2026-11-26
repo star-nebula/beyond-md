@@ -2,6 +2,7 @@ import { getChunkPolicyStatus } from '../indexing/chunk-policy.js';
 import { getIndexingStatus } from '../indexing/indexer.js';
 import { activeModelName, useRemoteEmbeddings } from '../inference/embedder.js';
 import { config } from '../runtime/config.js';
+import { readWatcherStatus } from '../runtime/watcher-state.js';
 import { getIndexFailures, getStats } from '../storage/db.js';
 
 export interface StatusPayloadOptions {
@@ -48,6 +49,9 @@ export function buildStatusPayload({
     context_length: contextLength,
     chunk_tokens: getChunkPolicyStatus(contextLength).chunkTokens,
     version,
+    // Whether a background `bmd watch` is keeping the index fresh. Absent means
+    // the index only moves when someone runs `reindex`.
+    watcher: readWatcherStatus(),
     ignore_patterns: config.ignorePatterns,
     respect_gitignore: config.respectGitignore,
     include_patterns: config.includePatterns,

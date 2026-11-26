@@ -33,6 +33,7 @@ import {
   prepareEmbeddingInput,
 } from '../inference/embedder.js';
 import { config } from '../runtime/config.js';
+import { shouldIndexFile } from '../runtime/index-scope.js';
 import type { ChunkPolicy } from '../storage/db.js';
 import {
   cleanupIgnoredNotes,
@@ -256,7 +257,7 @@ function* walkDir(dir: string, policy: Pick<IgnorePolicy, 'isIgnored'>): Generat
       if (!policy.isIgnored(rel + '/')) {
         yield* walkDir(full, policy);
       }
-    } else if (entry.isFile() && isIndexableSource(entry.name)) {
+    } else if (entry.isFile() && shouldIndexFile(entry.name)) {
       yield full;
     }
   }
@@ -1276,7 +1277,7 @@ export function startWatcher(contextLength: number, run: IndexRunContext): Watch
               // here would hide unlink events for all of its former children.
               return watcherPolicy.isIgnored(rel) && watcherPolicy.isIgnored(rel + '/');
             }
-            if (!isIndexableSource(base)) return true;
+            if (!shouldIndexFile(base)) return true;
             return watcherPolicy.isIgnored(rel);
           },
           persistent: true,
@@ -1395,7 +1396,7 @@ export function startWatcher(contextLength: number, run: IndexRunContext): Watch
             schedulePolicyRefresh();
             return;
           }
-          if (!isIndexableSource(filePath)) return;
+          if (!shouldIndexFile(filePath)) return;
           handleFileChange(filePath);
         } catch (err) {
           const msg = err instanceof Error ? err.message : String(err);
@@ -1413,7 +1414,7 @@ export function startWatcher(contextLength: number, run: IndexRunContext): Watch
               schedulePolicyRefresh();
               return;
             }
-            if (!isIndexableSource(filePath)) return;
+            if (!shouldIndexFile(filePath)) return;
             const rel = toVaultRelativePath(filePath);
             if (hasIndexFailure(rel, 'delete', fileFingerprint(filePath, run))) return;
             const existing = fileDelays.get(filePath);

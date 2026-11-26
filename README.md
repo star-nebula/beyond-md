@@ -16,7 +16,10 @@ bmd "HTTP 缓存" --mode fulltext  # 只保留正文真含该串的笔记（忽�
 bmd --tag pdf --limit 0     # 过滤
 bmd read Archive/xxx.pdf    # 读索引正文（非 md 输出抽取后的文本）
 bmd status
-bmd watch                   # 常驻监听，默认去抖 2s，Ctrl-C 退出
+bmd watch                   # 常驻监听（前台），默认去抖 2s，Ctrl-C 退出
+bmd watch --detach          # 后台常驻：立刻返回，索引持续保鲜
+bmd watch --status          # 守护是否在跑（JSON；running=false 时退出码 1）
+bmd watch --stop            # 停掉后台守护
 ```
 
 替代 `vault_read.py`：
@@ -29,6 +32,22 @@ bmd read <path>             # 层放行：Wiki/Rules/Templates/Inbox；Resources
 ```
 
 退出码：搜索 有结果 `0` / 无匹配 `1` / 异常 `2`；`reindex` 成功 `0` / 有失败文件 `1`。
+
+## 索引覆盖与类型开关（`report` / `types`）
+
+```bash
+bmd report                       # 每类文件：磁盘数 / 已索引 / 无文本 / 解析失败，另附失败清单
+bmd report --failures 5          # 失败清单只列前 5 条
+bmd types                        # 当前开关状态 + 每个类型对应的扩展名
+bmd types --disable video,audio  # 停止索引这些类型
+bmd types --enable pdf           # 重新索引
+bmd types --reset                # 全部打开
+```
+
+- 开关写在库根 `.bmd.db-settings.json`（`{ "disabledTypes": [...] }`，随 `.bmd.db*` 一起被忽略），不写环境变量、也不改 `OBSIDIAN_IGNORE_PATTERNS`。
+- 改完要跑 `bmd reindex`：新打开的类型才会进来，被关掉的类型会在同一轮扫描的 stale-note 清理里删掉。
+- `report` 的 `on_disk` 是真实磁盘数（不受开关影响），所以能看出「关闭了 71 个视频」而不是显示 0。
+- 无文本（`empty`）不算失败：没有音轨的视频、空模板、无文本层 PDF 都落在这里。
 
 ## 检查型子命令：outline / find / grep
 
@@ -59,6 +78,15 @@ bmd grep "缓存" Wiki/ --only-paths
 ## 索引范围
 
 - **md**：原有能力全保留（tag、aliases、wikilink、markdown 链接、frontmatter、增量、watch）。
+
+## 后台保鲜（`watch --detach`）
+
+`bmd watch --detach` 起一个脱离当前终端的子进程，自身记在库根 `.bmd.db-watch.json`（含 pid 与启动时间，每 15 秒 touch 一次心跳），所以：
+
+- 前台不阻塞，命令立刻返回；`bmd status` 的 `watcher` 块给出 `running` / `pid` / `heartbeat_age_seconds`。
+- 同一库只允许一个守护；再跑一次 `--detach` 会说 already running，跑前台 `bmd watch` 会退 2 让你先 `--stop`。
+- 心跳超过 60 秒或 pid 已不存在即视为没在跑，`--status` 退 1，可安全重起。
+- 不注册开机自启、不写计划任务；需要时由人或 agent 显式拉起。
 - **非 md**：`pdf` `docx` `doc` `pptx` `xlsx` `html/htm` `txt` `ipynb` `xmind` `mp3/wav/m4a/mp4/...`。
   - 标题取源文件名（去掉已知扩展名）；不生成 `.md` 影子文件，`notes.path` 就是源路径。
   - tag 由扩展名与顶层目录合成：`#pdf`、`#source/Resources`。

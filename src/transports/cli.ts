@@ -16,9 +16,19 @@ import { activeModelName, primeEmbeddingDim } from '../inference/embedder.js';
 import { MAX_CPU_THREADS, saveCpuThreads } from '../inference/inference-settings.js';
 import { enableModelDownloadProgress } from '../inference/model-download-progress.js';
 import { config } from '../runtime/config.js';
+import { readVaultSettings, writeVaultSettings } from '../runtime/vault-settings.js';
+import { SOURCE_KINDS, extensionsForType } from '../content/source-formats.js';
 import { compilePathPatterns, findPathMatches } from '../search/find-paths.js';
 import { compileGrepPattern, formatGrepRanges, grepIndex, grepPaths } from '../search/grep.js';
 import { buildOutline, formatOutline } from '../search/outline.js';
+import {
+  heartbeatWatcher,
+  readWatcherStatus,
+  registerWatcher,
+  startDetachedWatcher,
+  stopWatcher,
+  unregisterWatcher,
+} from '../runtime/watcher-state.js';
 import { probeCorpus } from '../search/probe.js';
 import { isAmbiguousNotePathError, readNotes, search } from '../search/searcher.js';
 import {
@@ -33,6 +43,17 @@ import {
   resolveNotePath,
 } from '../storage/db.js';
 import { noteContentsByPath } from '../storage/note-contents.js';
+import {
+  countEmptyNotes,
+  countEmptyNotesByType,
+  countIndexedByType,
+  countParseFailures,
+  countParseFailuresByType,
+  countVaultFilesByType,
+  listEmptyNotes,
+  listParseFailures,
+  scanVaultSources,
+} from '../storage/index-report.js';
 import { listIndexedPaths } from '../storage/note-inspection.js';
 import { projectContext, projectIndex } from '../vault/projects.js';
 import {
@@ -882,7 +903,27 @@ program
   .command('watch')
   .description('Index continuously and watch the vault for changes (Ctrl-C to stop)')
   .option('--debounce <ms>', 'Milliseconds to wait after a file change (default: 2000)')
-  .action(async (opts: { debounce?: string }) => {
+  .option('--detach', 'Start in the background and return immediately')
+  .option('--stop', 'Stop the background watcher')
+  .option('--status', 'Report whether the background watcher is running')
+  .action(async (opts: { debounce?: string; detach?: boolean; stop?: boolean; status?: boolean }) => {
+    if (opts.status) {
+      const status = readWatcherStatus();
+      process.stdout.write(`${JSON.stringify(status)}\n`);
+      process.exit(status.running ? 0 : 1);
+    }
+    if (opts.stop) {
+      const result = stopWatcher();
+      process.stdout.write(
+        result.stopped ? `Stopped background watcher (pid ${String(result.pid)}).\n` : 'No background watcher was running.\n',
+      );
+      process.exit(0);
+    }
+    if (opts.detach) {
+      const result = startDetachedWatcher();
+      process.stdout.write(`Background watcher: ${result.message}\n`);
+      process.exit(result.started ? 0 : 1);
+    }
     if (opts.debounce !== undefined) {
       try {
         config.debounce = parseCliIntegerOption('--debounce', opts.debounce, { min: 0 });
@@ -890,13 +931,25 @@ program
         failCliValidation(err);
       }
     }
+    const existing = readWatcherStatus();
+    if (existing.running && existing.pid !== process.pid) {
+      console.error(
+        `Error: a background watcher is already running (pid ${String(existing.pid)}). Use "bmd watch --stop" first.`,
+      );
+      process.exit(2);
+    }
     await init();
     cliIndexer.start();
+    registerWatcher(process.pid);
+    const heartbeat = setInterval(heartbeatWatcher, 15_000);
+    heartbeat.unref();
     let closing = false;
     const stop = () => {
       if (closing) return;
       closing = true;
+      clearInterval(heartbeat);
       void cliIndexer.close().finally(() => {
+        unregisterWatcher();
         closeDb();
         process.exit(0);
       });
@@ -1078,6 +1131,109 @@ program
   .description('List projects from Memory/facts/projects (replaces vault_read.py projects)')
   .action(() => {
     console.log(JSON.stringify(projectIndex(config.vaultPath), null, 2));
+  });
+
+program
+  .command('types')
+  .description('List or toggle the indexable file types for this vault')
+  .option('--disable <types...>', 'Stop indexing these types')
+  .option('--enable <types...>', 'Index these types again')
+  .option('--reset', 'Index every type again')
+  .action(async (opts: { disable?: string[]; enable?: string[]; reset?: boolean }) => {
+    const known = new Set(['md', ...SOURCE_KINDS]);
+    const requested = [...(opts.disable ?? []), ...(opts.enable ?? [])].map((t) =>
+      t.trim().toLowerCase(),
+    );
+    const unknown = requested.filter((type) => !known.has(type));
+    if (unknown.length > 0) {
+      failCliValidation(
+        new Error(`unknown type(s): ${unknown.join(', ')}; known: ${[...known].join(', ')}`),
+      );
+    }
+    const current = readVaultSettings(config.vaultPath);
+    let disabled = new Set(current.disabledTypes);
+    for (const type of opts.disable ?? []) disabled.add(type.trim().toLowerCase());
+    for (const type of opts.enable ?? []) disabled.delete(type.trim().toLowerCase());
+    if (opts.reset) disabled = new Set();
+    const saved = writeVaultSettings(config.vaultPath, { disabledTypes: [...disabled] });
+    if (opts.disable || opts.enable || opts.reset) {
+      process.stderr.write(
+        'Run "bmd reindex" to add newly enabled files and drop the disabled ones from the index.\n',
+      );
+    }
+    console.log(
+      JSON.stringify(
+        {
+          disabled_types: saved.disabledTypes,
+          enabled_types: [...known].filter((type) => !saved.disabledTypes.includes(type)),
+          extensions: Object.fromEntries(
+            [...known].map((type) => [type, extensionsForType(type)]),
+          ),
+        },
+        null,
+        2,
+      ),
+    );
+  });
+
+program
+  .command('report')
+  .description('Index coverage per file type, plus files that produced no text (JSON)')
+  .option('--failures <count>', 'How many parse failures to list', '50')
+  .action(async (opts: { failures: string }) => {
+    const limit = parseCliIntegerOption('--failures', opts.failures, { min: 0, max: 1000 });
+    const diskPaths = scanVaultSources(config.vaultPath);
+    const diskByType = countVaultFilesByType(diskPaths);
+    await openIndexDatabase();
+    try {
+      const indexedByType = countIndexedByType();
+      const emptyByType = countEmptyNotesByType();
+      const failedByType = countParseFailuresByType();
+      const disabled = new Set(config.disabledTypes);
+      const types = [...new Set([...diskByType.keys(), ...indexedByType.keys()])].sort((a, b) => {
+        if (a === 'md') return -1;
+        if (b === 'md') return 1;
+        return (diskByType.get(b) ?? 0) - (diskByType.get(a) ?? 0);
+      });
+      const stats = getStats();
+      console.log(
+        JSON.stringify(
+          {
+            vault: config.vaultPath,
+            indexed_total: stats.total,
+            searchable_total: stats.indexed,
+            chunks: stats.chunks,
+            disk_total: diskPaths.length,
+            empty_total: countEmptyNotes(),
+            failed_total: countParseFailures(),
+            failed_chunks: stats.failedChunks,
+            failed_indexing: stats.failedIndexing,
+            last_indexed: stats.lastIndexed,
+            db_size_mb:
+              stats.dbSizeBytes !== null
+                ? Math.round((stats.dbSizeBytes / 1024 / 1024) * 10) / 10
+                : null,
+            watcher: readWatcherStatus(),
+            version,
+            disabled_types: [...disabled].sort(),
+            types: types.map((type) => ({
+              type,
+              on_disk: diskByType.get(type) ?? 0,
+              indexed: indexedByType.get(type) ?? 0,
+              empty: emptyByType.get(type) ?? 0,
+              failed: failedByType.get(type) ?? 0,
+              disabled: disabled.has(type),
+            })),
+            empty_notes: listEmptyNotes(200),
+            failures: listParseFailures(limit),
+          },
+          null,
+          2,
+        ),
+      );
+    } finally {
+      closeDb();
+    }
   });
 
 program

@@ -1,4 +1,5 @@
 import path from 'node:path';
+import { readVaultSettings } from './vault-settings.js';
 
 export const DEFAULT_RERANKER_MODEL = 'onnx-community/gte-multilingual-reranker-base';
 
@@ -12,13 +13,18 @@ export const config = {
     return v;
   },
   get ignorePatterns(): string[] {
-    return (
+    const base = (
       process.env.OBSIDIAN_IGNORE_PATTERNS ??
       '.obsidian/**,.trash/**,.raw_sessions/**,.sync_temp_dir/**,**/__pycache__/**,*.canvas,.bmd.db*'
     )
       .split(',')
       .map((p) => p.trim())
       .filter(Boolean);
+    return [...new Set(base)];
+  },
+  /** Types the user turned off in `.bmd.db-settings.json`. */
+  get disabledTypes(): string[] {
+    return readVaultSettings(this.vaultPath).disabledTypes;
   },
   get includePatterns(): string[] {
     return (process.env.OBSIDIAN_INCLUDE_PATTERNS ?? '')

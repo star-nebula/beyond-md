@@ -35,6 +35,31 @@ const EXTENSION_KINDS: Readonly<Record<string, SourceKind>> = {
 /** Extensions accepted by the indexer. `.md` stays on the native Markdown path. */
 export const SOURCE_EXTENSIONS: readonly string[] = Object.keys(EXTENSION_KINDS);
 
+/** Indexable types in display order: Markdown first, then every document kind. */
+export const SOURCE_KINDS: readonly SourceKind[] = [
+  'pdf',
+  'docx',
+  'doc',
+  'pptx',
+  'xlsx',
+  'html',
+  'txt',
+  'ipynb',
+  'xmind',
+  'audio',
+  'video',
+];
+
+/**
+ * Extensions that belong to one user-facing type. `md` is accepted here too so a
+ * caller can toggle Markdown without special-casing it.
+ */
+export function extensionsForType(type: string): string[] {
+  const normalized = type.trim().toLowerCase();
+  if (normalized === 'md') return ['.md'];
+  return Object.keys(EXTENSION_KINDS).filter((ext) => EXTENSION_KINDS[ext] === normalized);
+}
+
 export function sourceExtension(filePath: string): string {
   return path.extname(filePath).toLowerCase();
 }
