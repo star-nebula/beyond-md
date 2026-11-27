@@ -31,7 +31,10 @@ function readState(): WatcherState | null {
     if (typeof parsed.pid !== 'number' || !Number.isInteger(parsed.pid) || parsed.pid <= 0) {
       return null;
     }
-    return { pid: parsed.pid, startedAt: typeof parsed.startedAt === 'string' ? parsed.startedAt : '' };
+    return {
+      pid: parsed.pid,
+      startedAt: typeof parsed.startedAt === 'string' ? parsed.startedAt : '',
+    };
   } catch {
     return null;
   }
@@ -112,7 +115,11 @@ export function stopWatcher(): { stopped: boolean; pid?: number } {
 export function startDetachedWatcher(): { started: boolean; pid?: number; message: string } {
   const status = readWatcherStatus();
   if (status.running) {
-    return { started: false, pid: status.pid, message: `already running (pid ${String(status.pid)})` };
+    return {
+      started: false,
+      pid: status.pid,
+      message: `already running (pid ${String(status.pid)})`,
+    };
   }
   const entry = process.argv[1];
   if (!entry) return { started: false, message: 'cannot locate the CLI entry to spawn' };

@@ -1,4 +1,6 @@
 #!/usr/bin/env node
 // organize-imports-ignore
 import './runtime/preflight.js';
-import './transports/cli.js';
+import { parseAsync } from './transports/entry.js';
+
+await parseAsync(process.argv);

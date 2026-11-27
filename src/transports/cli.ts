@@ -1,14 +1,9 @@
-import Table from 'cli-table3';
 import { Command } from 'commander';
-import { exec } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
-import { promisify } from 'node:util';
-import pc from 'picocolors';
 import { readCachedDocumentText } from '../content/document-source.js';
-import { isDocumentSource } from '../content/source-formats.js';
-import { parseCliIntegerOption, parseCliNumberOption } from '../contracts/boundary-validation.js';
+import { extensionsForType, isDocumentSource, SOURCE_KINDS } from '../content/source-formats.js';
+import { parseCliIntegerOption } from '../contracts/cli-options.js';
 import { getChunkPolicyStatus, getIndexContextLength } from '../indexing/chunk-policy.js';
 import { createIndexService, openIndexDatabase } from '../indexing/index-service.js';
 import { formatDuration, renderProgressLine } from '../indexing/indexer.js';
@@ -16,11 +11,8 @@ import { activeModelName, primeEmbeddingDim } from '../inference/embedder.js';
 import { MAX_CPU_THREADS, saveCpuThreads } from '../inference/inference-settings.js';
 import { enableModelDownloadProgress } from '../inference/model-download-progress.js';
 import { config } from '../runtime/config.js';
+import { readPackageVersion } from '../runtime/package-version.js';
 import { readVaultSettings, writeVaultSettings } from '../runtime/vault-settings.js';
-import { SOURCE_KINDS, extensionsForType } from '../content/source-formats.js';
-import { compilePathPatterns, findPathMatches } from '../search/find-paths.js';
-import { compileGrepPattern, formatGrepRanges, grepIndex, grepPaths } from '../search/grep.js';
-import { buildOutline, formatOutline } from '../search/outline.js';
 import {
   heartbeatWatcher,
   readWatcherStatus,
@@ -29,8 +21,10 @@ import {
   stopWatcher,
   unregisterWatcher,
 } from '../runtime/watcher-state.js';
-import { probeCorpus } from '../search/probe.js';
-import { isAmbiguousNotePathError, readNotes, search } from '../search/searcher.js';
+import { compilePathPatterns, findPathMatches } from '../search/find-paths.js';
+import { compileGrepPattern, formatGrepRanges, grepIndex, grepPaths } from '../search/grep.js';
+import { buildOutline, formatOutline } from '../search/outline.js';
+import { readNotes } from '../search/searcher.js';
 import {
   applyDbConfigDefaults,
   closeDb,
@@ -42,7 +36,6 @@ import {
   getStoredModel,
   resolveNotePath,
 } from '../storage/db.js';
-import { noteContentsByPath } from '../storage/note-contents.js';
 import {
   countEmptyNotes,
   countEmptyNotesByType,
@@ -63,109 +56,14 @@ import {
   TEXT_SUFFIXES,
 } from '../vault/read-policy.js';
 import { discoverConfig } from '../vault/vault-config.js';
-import {
-  formatSnippetForTable,
-  getSearchTableLayout,
-  truncatePathMiddle,
-  wrapPathForTable,
-} from './cli-table-layout.js';
+import { registerSearchCommands } from './search-cli.js';
 import { buildStatusPayload } from './status-payload.js';
-
-const execAsync = promisify(exec);
-
-/**
- * Read the package version from the nearest package.json above this module.
- * The depth differs between the compiled layout (dist/src/) and running the
- * sources directly (src/), so the file is located rather than assumed.
- */
-function readPackageVersion(): string {
-  let dir = path.dirname(fileURLToPath(import.meta.url));
-  while (true) {
-    const candidate = path.join(dir, 'package.json');
-    if (existsSync(candidate)) {
-      return (JSON.parse(readFileSync(candidate, 'utf-8')) as { version: string }).version;
-    }
-    const parent = path.dirname(dir);
-    if (parent === dir) throw new Error('Could not locate package.json for the CLI version');
-    dir = parent;
-  }
-}
 
 const version = readPackageVersion();
 
 function failCliValidation(err: unknown, code = 1): never {
   console.error('Error:', err instanceof Error ? err.message : String(err));
   process.exit(code);
-}
-
-function failAmbiguousPath(err: unknown): boolean {
-  if (!isAmbiguousNotePathError(err)) return false;
-  console.error(`Found ${err.candidates.length} matches:`);
-  err.candidates.forEach((candidate, index) => {
-    console.error(`  ${index + 1}. ${candidate}`);
-  });
-  console.error('Use full path to disambiguate');
-  process.exit(2);
-}
-
-/** Truncate text at a word boundary, appending '...' if cut */
-function truncateAtWord(text: string, maxLen: number): string {
-  if (text.length <= maxLen) return text;
-  const cut = text.slice(0, maxLen);
-  const lastSpace = cut.lastIndexOf(' ');
-  return (lastSpace > maxLen * 0.7 ? cut.slice(0, lastSpace) : cut) + '...';
-}
-
-async function openInObsidian(vaultPath: string, notePaths: string[]): Promise<void> {
-  const vaultName = path.basename(vaultPath);
-  const obsidianPath =
-    process.platform === 'darwin'
-      ? '/Applications/Obsidian.app/Contents/MacOS/obsidian'
-      : 'obsidian';
-
-  for (const notePath of notePaths) {
-    if (!notePath) continue;
-    const normalizedPath = notePath.normalize('NFC');
-    const escapedPath = normalizedPath.replace(/"/g, '\\"');
-    const cmd = `"${obsidianPath}" open "vault=${vaultName}" "path=${escapedPath}" newtab`;
-
-    try {
-      await execAsync(cmd);
-    } catch (err) {
-      console.error(
-        `Failed to open ${notePath}:`,
-        err instanceof Error ? err.message : String(err),
-      );
-    }
-  }
-}
-
-interface SearchOpts {
-  path?: string;
-  mode?: 'hybrid' | 'semantic' | 'fulltext' | 'title';
-  scope: string[];
-  folder: string[];
-  limit?: string;
-  threshold: string;
-  tag: string[];
-  frontmatter: string[];
-  prop: string[];
-  related?: boolean;
-  depth: string;
-  direction?: 'outgoing' | 'backlinks' | 'both';
-  linkType?: 'wiki' | 'markdown' | 'all';
-  snippetLength?: string;
-  json?: boolean;
-  open?: boolean;
-  extended?: boolean;
-  onlyPaths?: boolean;
-  onlyAbsolutePaths?: boolean;
-  rerank?: boolean;
-  anchors?: boolean;
-  probe?: boolean;
-  brief?: boolean;
-  type?: string;
-  category?: string;
 }
 
 interface ReindexOpts {
@@ -245,131 +143,6 @@ function currentModelName(): string {
   return activeModelName();
 }
 
-/** Color-code a score value based on relevance thresholds. */
-function colorScore(score: number): string {
-  const s = score.toFixed(2);
-  if (score >= 0.8) return pc.green(s);
-  if (score >= 0.5) return pc.yellow(s);
-  if (score >= 0.2) return s;
-  return pc.blackBright(s);
-}
-
-/**
- * --type / --category map onto indexed frontmatter, mirroring vault_read knowledge.
- *
- * Both are pushed into the retrieval predicate as `field:value` filters: `--type` is
- * a whole-value match, `--category` a substring one. Filtering AFTER retrieval is what
- * made a narrow filter return nothing at the default limit — the pool had already been
- * truncated before the filter ever ran.
- */
-function frontmatterFiltersFor(opts: SearchOpts): {
-  frontmatter: string[] | undefined;
-  frontmatterContains: string[] | undefined;
-} {
-  const frontmatter = [...opts.frontmatter, ...opts.prop];
-  if (opts.type !== undefined) frontmatter.push(`type:${opts.type}`);
-  const frontmatterContains =
-    opts.category !== undefined ? [`category:${opts.category}`] : undefined;
-  return {
-    frontmatter: frontmatter.length > 0 ? frontmatter : undefined,
-    frontmatterContains,
-  };
-}
-
-/** Format tags and aliases into a single TAGS/ALIASES cell for --extended output. */
-function formatMeta(r: { tags: string[]; aliases: string[] }): string {
-  return [...r.tags.map((t) => `#${t}`), ...r.aliases].join('\n');
-}
-
-/** Build and print the related-mode depth table. */
-function printRelatedTable(
-  results: Awaited<ReturnType<typeof import('../search/searcher.js').search>>,
-  extended: boolean,
-): void {
-  const table = extended
-    ? new Table({
-        head: ['DEPTH', 'PATH', 'TAGS/ALIASES', 'SNIPPET'],
-        colWidths: [7, 40, 20, 40],
-        wordWrap: true,
-        style: { head: [] },
-      })
-    : new Table({
-        head: ['DEPTH', 'PATH', 'SNIPPET'],
-        colWidths: [7, 45, 55],
-        wordWrap: true,
-        style: { head: [] },
-      });
-  for (const r of results) {
-    const d = r.depth ?? 0;
-    const depthStr = d === 0 ? ' 0 ●' : d > 0 ? `+${d}` : `${d}`;
-    const context = r.snippet
-      ? truncateAtWord(r.snippet.replace(/\t/g, ' ').replace(/ {2,}/g, ' '), 160)
-      : r.title;
-    if (extended) {
-      table.push([depthStr, r.path, formatMeta(r), context]);
-    } else {
-      table.push([depthStr, r.path, context]);
-    }
-  }
-  console.log(table.toString());
-}
-
-/** Build and print the normal search results table. */
-function printSearchTable(
-  results: Awaited<ReturnType<typeof import('../search/searcher.js').search>>,
-  extended: boolean,
-  filterOnlyMode: boolean,
-): void {
-  const hasSnippets = results.some((r) => (r.snippet ?? '').trim().length > 0);
-  const layout = getSearchTableLayout({
-    extended,
-    filterOnlyMode,
-    hasSnippets,
-    terminalColumns: process.stdout.columns,
-  });
-
-  const heads = [];
-  if (!filterOnlyMode) {
-    heads.push('SCORE');
-  }
-  heads.push('PATH');
-  if (extended) heads.push('SOURCE');
-
-  if (extended && hasSnippets) heads.push('TAGS/ALIASES', 'SNIPPET');
-  else if (extended) heads.push('TAGS/ALIASES');
-  else if (hasSnippets) heads.push('SNIPPET');
-
-  const table = new Table({
-    head: heads,
-    colWidths: layout.colWidths,
-    wordWrap: true,
-    style: { head: [] },
-  });
-
-  for (const r of results) {
-    const row = [];
-    if (!filterOnlyMode) row.push(colorScore(r.score));
-    row.push(
-      hasSnippets
-        ? wrapPathForTable(r.path, layout.pathColumnWidth - 2)
-        : truncatePathMiddle(r.path, layout.pathColumnWidth - 2),
-    );
-    if (extended) row.push(r.source);
-    if (extended && hasSnippets) {
-      row.push(
-        formatMeta(r),
-        formatSnippetForTable(r.snippet ?? '', (layout.snippetColumnWidth ?? 47) - 2),
-      );
-    } else if (extended) {
-      row.push(formatMeta(r));
-    } else if (hasSnippets) {
-      row.push(formatSnippetForTable(r.snippet ?? '', (layout.snippetColumnWidth ?? 60) - 2));
-    }
-    table.push(row);
-  }
-  console.log(table.toString());
-}
-
 /**
  * Name the CLI was invoked as, so help and usage match the binary the user typed.
  * Falls back to the canonical name for anything else (`tsx src/cli.ts`, custom symlinks).
@@ -380,8 +153,7 @@ const program = new Command()
   .version(version)
   .option('--db <path>', 'Path to .bmd.db (auto-discovered from CWD by default)');
 
-// eslint-disable-next-line @typescript-eslint/require-await
-program.hook('preAction', async (_thisCommand, actionCommand) => {
+program.hook('preAction', (_thisCommand, actionCommand) => {
   const opts = program.opts<{ db?: string }>();
   discoverConfig(opts.db);
   const output = actionCommand.opts<{
@@ -397,239 +169,7 @@ program.hook('preAction', async (_thisCommand, actionCommand) => {
   }
 });
 
-program
-  .command('search [queries...]', { isDefault: true })
-  .description('Search the vault (default command). Pass multiple queries for fan-out search.')
-  .option(
-    '--mode <mode>',
-    'Search mode: hybrid|semantic|fulltext|title (applies to text search only)',
-    'hybrid',
-  )
-  .option(
-    '--path <path>',
-    'Note path for semantic similarity search; with --related, traverses links/backlinks',
-  )
-  .option(
-    '--scope <scope>',
-    'Limit to subfolder(s). Repeatable; prefix with "-" to exclude',
-    (v: string, a: string[]) => [...a, v],
-    [] as string[],
-  )
-  .option(
-    '--folder <folder>',
-    'Short for --scope',
-    (v: string, a: string[]) => [...a, v],
-    [] as string[],
-  )
-  .option(
-    '--limit <n>',
-    'Maximum results for search/filter modes; 0 means no limit; --related uses --depth',
-  )
-  .option('--threshold <n>', 'Minimum score threshold 0..1 for search/path modes', '0')
-  .option(
-    '--tag <tag>',
-    'Filter by tag. Repeatable; prefix with "-" to exclude',
-    (v: string, a: string[]) => [...a, v],
-    [] as string[],
-  )
-  .option(
-    '--frontmatter <filter>',
-    'Filter by frontmatter field (e.g., status:todo). Repeatable; prefix with "-" to exclude',
-    (v: string, a: string[]) => [...a, v],
-    [] as string[],
-  )
-  .option(
-    '--prop <filter>',
-    'Short for --frontmatter',
-    (v: string, a: string[]) => [...a, v],
-    [] as string[],
-  )
-  .option('--related', 'Graph traversal: show notes linked to/from this note (path input only)')
-  .option('--depth <n>', 'Traversal depth for --related mode', '1')
-  .option(
-    '--direction <direction>',
-    'Direction for --related: outgoing|backlinks|both (default: both)',
-  )
-  .option('--link-type <type>', 'Graph type for --related: wiki|markdown|all (default: wiki)')
-  .option('--snippet-length <n>', 'Max snippet length in characters (default: 300)')
-  .option('--json', 'Output as JSON')
-  .option('--only-paths', 'Output note paths one per line (for use in pipes)')
-  .option(
-    '--only-absolute-paths',
-    'Output absolute filesystem paths one per line (vault-relative paths prefixed with vault root; useful for Cmd+click in terminal emulators)',
-  )
-  .option('--open', 'Open results in Obsidian')
-  .option('--extended', 'Show tags and aliases column in output table')
-  .option(
-    '--rerank',
-    'Enable cross-encoder re-ranking (downloads ~570MB model on first use, hybrid mode only)',
-  )
-  .option(
-    '--anchors',
-    'Include previewAnchors (headingPath, matchText, charStart/charEnd) in JSON output',
-  )
-  .option(
-    '--probe',
-    'Report whether the original query string appears anywhere in the vault (phrase_notes / corpus_notes)',
-  )
-  .option('--brief', 'With --probe, omit the phrase-presence judgement and return only the hits')
-  .option('--type <type>', 'Filter results by frontmatter type (knowledge notes)')
-  .option('--category <category>', 'Filter results by frontmatter category substring')
-  .action(async (queries: string[], opts: SearchOpts) => {
-    const effectiveInput = opts.path ?? queries[0];
-    const { frontmatter: frontmatterFilters, frontmatterContains } = frontmatterFiltersFor(opts);
-    const scopeFilters = [...opts.scope, ...opts.folder];
-    const hasFilters =
-      (frontmatterFilters?.length ?? 0) > 0 ||
-      (frontmatterContains?.length ?? 0) > 0 ||
-      opts.tag.length > 0 ||
-      scopeFilters.length > 0;
-    if (!effectiveInput && !hasFilters) {
-      program.help();
-      return;
-    }
-
-    const isFilterOnlyMode = !effectiveInput && !opts.path;
-    const exactFulltext = opts.mode === 'fulltext' && !isFilterOnlyMode;
-    // No explicit --limit in filter-only mode → 0 (return all). Otherwise use the specified value or default 10.
-    let parsedLimit: number;
-    let threshold: number;
-    let depth: number;
-    let snippetLength: number | undefined;
-    try {
-      parsedLimit =
-        opts.limit !== undefined
-          ? parseCliIntegerOption('--limit', opts.limit, { min: 0 })
-          : isFilterOnlyMode
-            ? 0
-            : 10;
-      threshold = parseCliNumberOption('--threshold', opts.threshold, { min: 0, max: 1 });
-      depth = parseCliIntegerOption('--depth', opts.depth, { min: 0 });
-      snippetLength =
-        opts.snippetLength !== undefined
-          ? parseCliIntegerOption('--snippet-length', opts.snippetLength, { min: 0 })
-          : undefined;
-      if (
-        opts.linkType !== undefined &&
-        opts.linkType !== 'wiki' &&
-        opts.linkType !== 'markdown' &&
-        opts.linkType !== 'all'
-      ) {
-        throw new Error('Invalid --link-type: expected wiki, markdown, or all');
-      }
-    } catch (err) {
-      failCliValidation(err, 2);
-    }
-
-    await init();
-
-    let results;
-    try {
-      results = await search(effectiveInput ?? '', {
-        mode: opts.mode,
-        scope: scopeFilters.length > 0 ? scopeFilters : undefined,
-        limit: exactFulltext ? 0 : parsedLimit,
-        threshold,
-        tag: opts.tag.length > 0 ? opts.tag : undefined,
-        frontmatter: frontmatterFilters,
-        frontmatterContains,
-        related: opts.related ?? false,
-        depth,
-        direction: opts.direction,
-        linkType: opts.linkType,
-        snippetLength,
-        notePath: opts.path,
-        rerank: opts.rerank ?? false,
-        anchors: opts.anchors ?? false,
-        queries: !opts.path && queries.length > 1 ? queries : undefined,
-      });
-    } catch (err) {
-      failAmbiguousPath(err);
-      throw err;
-    }
-
-    if (opts.mode === 'fulltext' && !isFilterOnlyMode) {
-      results = filterFulltextPhrase(results, effectiveInput ?? '');
-      if (parsedLimit > 0) results = results.slice(0, parsedLimit);
-    }
-
-    await emitSearchResults(results, opts, effectiveInput ?? '', isFilterOnlyMode);
-  });
-
-/**
- * Fulltext mode is BM25 over tokens, so a multi-word query can return notes that
- * only contain part of it. The CLI contract is stricter: `--mode fulltext` keeps
- * only notes whose stored body contains the literal query, ignoring whitespace
- * differences introduced by extraction.
- */
-function filterFulltextPhrase(
-  results: Awaited<ReturnType<typeof search>>,
-  query: string,
-): Awaited<ReturnType<typeof search>> {
-  const needle = query.replace(/\s+/g, '').toLowerCase();
-  if (needle === '') return results;
-  const contents = noteContentsByPath(results.map((result) => result.path));
-  return results.filter((result) => {
-    const body = contents.get(result.path);
-    return (body ?? '').replace(/\s+/g, '').toLowerCase().includes(needle);
-  });
-}
-
-/** Emit one search outcome: probe report, machine formats, tables, or Obsidian handoff. */
-async function emitSearchResults(
-  results: Awaited<ReturnType<typeof search>>,
-  opts: SearchOpts,
-  query: string,
-  isFilterOnlyMode: boolean,
-): Promise<void> {
-  if (opts.probe === true && opts.brief !== true) {
-    const report = probeCorpus(query, results.length);
-    console.log(JSON.stringify({ query, hits: results, ...report }, null, 2));
-    if (results.length === 0) process.exitCode = 1;
-    return;
-  }
-
-  if (opts.json) {
-    console.log(JSON.stringify(results, null, 2));
-    if (results.length === 0) process.exitCode = 1;
-    return;
-  }
-
-  if (opts.onlyPaths) {
-    for (const r of results) {
-      console.log(r.path);
-    }
-    if (results.length === 0) process.exitCode = 1;
-    return;
-  }
-
-  if (opts.onlyAbsolutePaths) {
-    for (const r of results) {
-      console.log(path.join(config.vaultPath, r.path));
-    }
-    if (results.length === 0) process.exitCode = 1;
-    return;
-  }
-
-  if (results.length === 0) {
-    console.log('No results found.');
-    process.exitCode = 1;
-    return;
-  }
-
-  if (opts.related) {
-    printRelatedTable(results, opts.extended ?? false);
-  } else {
-    printSearchTable(results, opts.extended ?? false, isFilterOnlyMode);
-  }
-
-  if (opts.open) {
-    await openInObsidian(
-      config.vaultPath,
-      results.map((r) => r.path),
-    );
-  }
-}
+registerSearchCommands(program, { light: true });
 
 program
   .command('reindex [path]')
@@ -906,61 +446,65 @@ program
   .option('--detach', 'Start in the background and return immediately')
   .option('--stop', 'Stop the background watcher')
   .option('--status', 'Report whether the background watcher is running')
-  .action(async (opts: { debounce?: string; detach?: boolean; stop?: boolean; status?: boolean }) => {
-    if (opts.status) {
-      const status = readWatcherStatus();
-      process.stdout.write(`${JSON.stringify(status)}\n`);
-      process.exit(status.running ? 0 : 1);
-    }
-    if (opts.stop) {
-      const result = stopWatcher();
-      process.stdout.write(
-        result.stopped ? `Stopped background watcher (pid ${String(result.pid)}).\n` : 'No background watcher was running.\n',
-      );
-      process.exit(0);
-    }
-    if (opts.detach) {
-      const result = startDetachedWatcher();
-      process.stdout.write(`Background watcher: ${result.message}\n`);
-      process.exit(result.started ? 0 : 1);
-    }
-    if (opts.debounce !== undefined) {
-      try {
-        config.debounce = parseCliIntegerOption('--debounce', opts.debounce, { min: 0 });
-      } catch (err) {
-        failCliValidation(err);
+  .action(
+    async (opts: { debounce?: string; detach?: boolean; stop?: boolean; status?: boolean }) => {
+      if (opts.status) {
+        const status = readWatcherStatus();
+        process.stdout.write(`${JSON.stringify(status)}\n`);
+        process.exit(status.running ? 0 : 1);
       }
-    }
-    const existing = readWatcherStatus();
-    if (existing.running && existing.pid !== process.pid) {
-      console.error(
-        `Error: a background watcher is already running (pid ${String(existing.pid)}). Use "bmd watch --stop" first.`,
-      );
-      process.exit(2);
-    }
-    await init();
-    cliIndexer.start();
-    registerWatcher(process.pid);
-    const heartbeat = setInterval(heartbeatWatcher, 15_000);
-    heartbeat.unref();
-    let closing = false;
-    const stop = () => {
-      if (closing) return;
-      closing = true;
-      clearInterval(heartbeat);
-      void cliIndexer.close().finally(() => {
-        unregisterWatcher();
-        closeDb();
+      if (opts.stop) {
+        const result = stopWatcher();
+        process.stdout.write(
+          result.stopped
+            ? `Stopped background watcher (pid ${String(result.pid)}).\n`
+            : 'No background watcher was running.\n',
+        );
         process.exit(0);
-      });
-    };
-    process.on('SIGINT', stop);
-    process.on('SIGTERM', stop);
-    process.stderr.write(
-      `Watching ${config.vaultPath} (debounce ${config.debounce}ms). Ctrl-C to stop.\n`,
-    );
-    await new Promise<void>(() => undefined);
-  });
+      }
+      if (opts.detach) {
+        const result = startDetachedWatcher();
+        process.stdout.write(`Background watcher: ${result.message}\n`);
+        process.exit(result.started ? 0 : 1);
+      }
+      if (opts.debounce !== undefined) {
+        try {
+          config.debounce = parseCliIntegerOption('--debounce', opts.debounce, { min: 0 });
+        } catch (err) {
+          failCliValidation(err);
+        }
+      }
+      const existing = readWatcherStatus();
+      if (existing.running && existing.pid !== process.pid) {
+        console.error(
+          `Error: a background watcher is already running (pid ${String(existing.pid)}). Use "bmd watch --stop" first.`,
+        );
+        process.exit(2);
+      }
+      await init();
+      cliIndexer.start();
+      registerWatcher(process.pid);
+      const heartbeat = setInterval(heartbeatWatcher, 15_000);
+      heartbeat.unref();
+      let closing = false;
+      const stop = () => {
+        if (closing) return;
+        closing = true;
+        clearInterval(heartbeat);
+        void cliIndexer.close().finally(() => {
+          unregisterWatcher();
+          closeDb();
+          process.exit(0);
+        });
+      };
+      process.on('SIGINT', stop);
+      process.on('SIGTERM', stop);
+      process.stderr.write(
+        `Watching ${config.vaultPath} (debounce ${config.debounce}ms). Ctrl-C to stop.\n`,
+      );
+      await new Promise<void>(() => undefined);
+    },
+  );
 
 /**
  * Resolve a user-supplied path to exactly one indexed note. An ambiguous basename
@@ -1139,7 +683,7 @@ program
   .option('--disable <types...>', 'Stop indexing these types')
   .option('--enable <types...>', 'Index these types again')
   .option('--reset', 'Index every type again')
-  .action(async (opts: { disable?: string[]; enable?: string[]; reset?: boolean }) => {
+  .action((opts: { disable?: string[]; enable?: string[]; reset?: boolean }) => {
     const known = new Set(['md', ...SOURCE_KINDS]);
     const requested = [...(opts.disable ?? []), ...(opts.enable ?? [])].map((t) =>
       t.trim().toLowerCase(),
@@ -1166,9 +710,7 @@ program
         {
           disabled_types: saved.disabledTypes,
           enabled_types: [...known].filter((type) => !saved.disabledTypes.includes(type)),
-          extensions: Object.fromEntries(
-            [...known].map((type) => [type, extensionsForType(type)]),
-          ),
+          extensions: Object.fromEntries([...known].map((type) => [type, extensionsForType(type)])),
         },
         null,
         2,
@@ -1215,7 +757,7 @@ program
                 : null,
             watcher: readWatcherStatus(),
             version,
-            disabled_types: [...disabled].sort(),
+            disabled_types: [...disabled].sort((a, b) => a.localeCompare(b)),
             types: types.map((type) => ({
               type,
               on_disk: diskByType.get(type) ?? 0,

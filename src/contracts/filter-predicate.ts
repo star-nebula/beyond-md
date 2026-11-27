@@ -105,13 +105,13 @@ function escapeLike(value: string): string {
  * case-insensitive for ASCII, but relying on that would break the moment
  * `PRAGMA case_sensitive_like` is on.
  */
-function frontmatterContainsClause(
-  value: string,
-  params: Array<string | number>,
-): string | null {
+function frontmatterContainsClause(value: string, params: Array<string | number>): string | null {
   const colon = value.indexOf(':');
   if (colon === -1) return null;
-  params.push(value.slice(0, colon).toLowerCase(), `%${escapeLike(value.slice(colon + 1).toLowerCase())}%`);
+  params.push(
+    value.slice(0, colon).toLowerCase(),
+    `%${escapeLike(value.slice(colon + 1).toLowerCase())}%`,
+  );
   return `EXISTS (SELECT 1 FROM note_frontmatter_fields f WHERE f.note_id = n.id AND f.field = ? AND f.value_norm LIKE ? ESCAPE '\\')`;
 }
 

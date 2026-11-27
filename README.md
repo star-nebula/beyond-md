@@ -20,7 +20,22 @@ bmd watch                   # 常驻监听（前台），默认去抖 2s，Ctrl-
 bmd watch --detach          # 后台常驻：立刻返回，索引持续保鲜
 bmd watch --status          # 守护是否在跑（JSON；running=false 时退出码 1）
 bmd watch --stop            # 停掉后台守护
+bmd serve                   # 起本地查询服务（后台，立刻返回）
+bmd serve --status          # 服务是否在跑（JSON；running=false 时退出码 1）
+bmd serve --stop            # 停掉查询服务
 ```
+
+## 本地查询服务（`serve`）
+
+搜索默认走一个常驻进程，省掉每次查询的启动与模型加载：
+
+- 传输只走 Windows 命名管道 `\.\pipe\bmd-<vault 哈希>`，**不监听 TCP**、不实现 MCP、不注册开机自启。
+- **自动冷启动**：没有服务时，第一次查询会在后台拉起 `bmd serve --run` 并等它接客，总耗时仍在 4 秒内；之后单次查询约 0.15–0.3 秒。
+- **自动回退**：服务没起、管道断了、响应超时、响应报错——任一步失败都回退到当前进程内检索，输出、`--json` 与退出码（0/1/2）与以前完全一致。`BMD_SERVE_DISABLED=1` 可强制走进程内路径。
+- **空闲 30 分钟退出**，下次查询自动拉起；`BMD_SERVE_IDLE_MINUTES` 可改，`BMD_SERVE_IDLE_SECONDS` 供测试用。
+- 服务**不写索引**：每次查询前比对 `.bmd.db`/WAL 与 `db_version`，有变化就重开连接，所以 `reindex` / `watch` 之后的新结果立刻可见；它也能与 `watch --detach` 同时运行。
+- 状态记在系统临时目录 `bmd-serve/<哈希>.json`，不写库、不写 vault。
+- 用了 `--rerank` 的查询留在进程内（交叉编码器会话属于这个进程）。
 
 替代 `vault_read.py`：
 

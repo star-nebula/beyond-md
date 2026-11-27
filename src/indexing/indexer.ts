@@ -20,7 +20,6 @@ import { extractMarkdownNote, extractNoteTags, parseWikilinks } from '../content
 import {
   documentTitle,
   isDocumentSource,
-  isIndexableSource,
   isMarkdownPath,
   sourceTags,
   type SourceKind,
@@ -328,7 +327,8 @@ async function readStableSource(fullPath: string, stat: Stats): Promise<StableSo
       // Small documents are read once and handed to the extractor; large ones are
       // hashed from disk in chunks and extracted from the path, so a 500MB PDF never
       // materializes in memory just to be fingerprinted.
-      const buffer = stat.size <= DOCUMENT_BUFFER_LIMIT_BYTES ? await readFile(fullPath) : undefined;
+      const buffer =
+        stat.size <= DOCUMENT_BUFFER_LIMIT_BYTES ? await readFile(fullPath) : undefined;
       const current = statSync(fullPath);
       if (current.mtimeMs !== stat.mtimeMs || current.size !== stat.size) {
         stat = current;

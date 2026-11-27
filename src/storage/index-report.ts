@@ -89,14 +89,12 @@ export function listEmptyNotes(limit = 200): EmptyNote[] {
 }
 
 export function countEmptyNotes(): number {
-  return (
-    getDb()
-      .prepare(
-        'SELECT count(*) FROM notes WHERE NOT EXISTS (SELECT 1 FROM chunks c WHERE c.note_id = notes.id)',
-      )
-      .pluck()
-      .get() as number
-  );
+  return getDb()
+    .prepare(
+      'SELECT count(*) FROM notes WHERE NOT EXISTS (SELECT 1 FROM chunks c WHERE c.note_id = notes.id)',
+    )
+    .pluck()
+    .get() as number;
 }
 
 /** Extraction errors recorded by the indexer, newest first. */
@@ -112,12 +110,10 @@ export function listParseFailures(limit = 200): ParseFailure[] {
 }
 
 export function countParseFailures(): number {
-  return (
-    getDb()
-      .prepare("SELECT count(*) FROM index_failures WHERE path <> '' AND operation = 'index'")
-      .pluck()
-      .get() as number
-  );
+  return getDb()
+    .prepare("SELECT count(*) FROM index_failures WHERE path <> '' AND operation = 'index'")
+    .pluck()
+    .get() as number;
 }
 
 export function countVaultFilesByType(paths: readonly string[]): Map<string, number> {
