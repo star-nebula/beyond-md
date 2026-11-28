@@ -23,6 +23,31 @@ const ATTEMPT_MARKER_PREFIX = 'abi-heal-attempted-better-sqlite3-';
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const NPM_CLI = process.env.npm_execpath;
 
+// Upstream transitive deprecations (exceljs/cheerio dependency trees) are informational, but a
+// deprecation aimed at our own package means the published tarball is broken. Keep those two
+// cases apart so a real install on a machine without npm warnings still fails loudly.
+export function assertInstallStderr(stderr) {
+  const lines = stderr.split(/\r?\n/);
+  const deprecatedLines = lines.filter((line) => /^npm warn deprecated /.test(line));
+  const remainingLines = lines.filter((line) => !/^npm warn deprecated /.test(line)).join('\n');
+  assert.doesNotMatch(remainingLines, /npm warn deprecated/i);
+  assert.doesNotMatch(
+    deprecatedLines.join('\n'),
+    /beyond-md/i,
+    'beyond-md must not be reported as deprecated by npm',
+  );
+  return deprecatedLines;
+}
+
+const selfTestIndex = process.argv.indexOf('--self-test');
+if (selfTestIndex !== -1) {
+  const stderrPath = process.argv[selfTestIndex + 1];
+  assert.ok(stderrPath, '--self-test requires a path to a stderr fixture');
+  const deprecatedLines = assertInstallStderr(readFileSync(stderrPath, 'utf-8'));
+  console.log(`self-test passed: ${String(deprecatedLines.length)} deprecated line(s) allowed`);
+  process.exit(0);
+}
+
 assert.ok(NPM_CLI, 'run this smoke through npm run test:native-recovery-smoke');
 
 function commandFailure(command, args, result) {
@@ -47,7 +72,7 @@ function run(command, args, options = {}) {
   }
 
   if (options.checkInstallWarnings) {
-    assert.doesNotMatch(result.stderr, /npm warn deprecated/i);
+    assertInstallStderr(result.stderr);
     // Global npm 12 installs use the consumer's policy, not our root allowScripts.
     for (const line of result.stderr.split(/\r?\n/)) {
       if (!/^npm warn install-scripts[ \t]{2,}\S/.test(line)) continue;
