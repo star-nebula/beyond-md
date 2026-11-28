@@ -7,7 +7,7 @@ import { resolveGitContext, type GitContext } from './git-context.js';
 const OPERATIONAL_IGNORE_PATTERNS = ['.obsidian/**', '.bmd.db*'];
 // Bump when ignore-selection semantics change. Notes that only the new matcher ignores
 // are then swept as newly ignored (links kept) rather than as files deleted from disk.
-const IGNORE_MATCHER_VERSION = 5;
+export const IGNORE_MATCHER_VERSION = 5;
 
 interface GitignoreLayer {
   kind: 'gitignore' | 'exclude';

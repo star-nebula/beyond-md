@@ -4,6 +4,7 @@ import fsPromises from 'node:fs/promises';
 import { syncBuiltinESMExports } from 'node:module';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, it, vi } from 'vitest';
+import { IGNORE_MATCHER_VERSION } from '../src/vault/ignore.js';
 import { createGitFixture } from './helpers/git-fixture.js';
 
 const previousEnv = { ...process.env };
@@ -239,7 +240,11 @@ for (const linked of [false, true]) {
       const result = await indexer.indexVaultSync();
       assert.equal(result.indexed, 0);
       await expectDuplicate(false, before, 0);
-      assert.match(JSON.stringify(storedSignature()), /matcherVersion\\?":4/);
+      // The matcher version is an implementation detail: follow the exported constant, not a literal.
+      assert.match(
+        JSON.stringify(storedSignature()),
+        new RegExp(`matcherVersion\\\\?"?:${IGNORE_MATCHER_VERSION}`),
+      );
       watcher = indexer.startWatcher(512);
       await watcher.ready;
     });
