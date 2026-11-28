@@ -1,6 +1,6 @@
 {
   "entry": [
-    "src/server.ts",
+    "src/cli.ts",
     "src/runtime/preflight.ts",
     "eval/*.ts",
     "scripts/*.mjs",

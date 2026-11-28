@@ -19,7 +19,7 @@ export function vaultSettingsPath(vaultPath: string): string {
   return path.join(vaultPath, '.bmd.db-settings.json');
 }
 
-export function normalizeTypes(values: readonly unknown[]): string[] {
+function normalizeTypes(values: readonly unknown[]): string[] {
   const seen = new Set<string>();
   for (const value of values) {
     if (typeof value !== 'string') continue;

@@ -44,32 +44,6 @@ export const SearchToolArgumentsSchema = z.object({
   anchors: z.boolean().optional(),
 });
 
-export const ReadToolArgumentsSchema = z.object({
-  paths: z.unknown(),
-  snippet_length: NonNegativeIntegerSchema.optional(),
-  related: z.boolean().optional(),
-});
-
-export const ReindexToolArgumentsSchema = z.object({
-  path: z.string().optional(),
-  force: z.boolean().optional(),
-});
-
-export const StatusToolArgumentsSchema = z.object({
-  include_activity: z.boolean().optional(),
-});
-
-export const StdioStatusRequestSchema = z.object({
-  id: z.string().optional(),
-  action: z.literal('status'),
-});
-
-export const StdioRequestSchema = z.object({
-  id: z.string().optional(),
-  query: z.string(),
-  options: SearchOptionsBoundarySchema.optional(),
-});
-
 export const EmbeddingApiResponseSchema = z.union([
   z
     .object({
@@ -106,7 +80,6 @@ export const OllamaEmbeddingResponseSchema = z
   })
   .passthrough();
 
-export type SearchOptionsBoundary = z.infer<typeof SearchOptionsBoundarySchema>;
 export type StringArrayParam = string | string[] | undefined;
 
 export function formatValidationError(context: string, error: ZodError): string {

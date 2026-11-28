@@ -37,7 +37,7 @@ export function contentHash(buffer: Buffer): string {
  * Hash a file without loading it: fixed-size chunks are folded into the digest as they
  * are read. A 500MB video therefore costs one chunk of memory here, not the whole file.
  */
-export async function contentHashFile(filePath: string): Promise<string> {
+async function contentHashFile(filePath: string): Promise<string> {
   const hash = createHash('blake2b512');
   for await (const chunk of fs.createReadStream(filePath, {
     highWaterMark: HASH_CHUNK_BYTES,
@@ -67,7 +67,7 @@ function contentHashFileSync(filePath: string): string {
   return hash.digest('hex').slice(0, 16);
 }
 
-export function documentCacheDir(): string {
+function documentCacheDir(): string {
   return path.join(config.vaultPath, CACHE_DIRECTORY);
 }
 

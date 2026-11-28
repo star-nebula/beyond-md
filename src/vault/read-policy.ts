@@ -1,22 +1,16 @@
 import { statSync } from 'node:fs';
 import path from 'node:path';
 
-export const MAX_READ_BYTES = 256 * 1024;
+const MAX_READ_BYTES = 256 * 1024;
 
 /** Layers an agent may read without special handling. */
-export const ALLOWED_ROOTS = ['Wiki', 'Rules', 'Templates', 'Inbox'] as const;
+const ALLOWED_ROOTS = ['Wiki', 'Rules', 'Templates', 'Inbox'] as const;
 
 /** Raw-source layers: opened only through an explicit single-file path. */
-export const EXPLICIT_ONLY_ROOTS = [
-  'Resources',
-  'Output',
-  'output',
-  'Archive',
-  '.raw_sessions',
-] as const;
+const EXPLICIT_ONLY_ROOTS = ['Resources', 'Output', 'output', 'Archive', '.raw_sessions'] as const;
 
 /** Never readable through this interface, for any reason. */
-export const DENIED_ROOTS = [
+const DENIED_ROOTS = [
   'AboutMe',
   'Interview',
   'Attachments',

@@ -28,12 +28,12 @@ test('Knip analyzes utility tests while excluding a populated independent submod
       scripts: { 'test:tooling': 'node --test scripts/tests/*.test.mjs' },
     }),
   );
-  write('src/server.ts', 'export const onlyUsedBySubmodule = 1;\n');
+  write('src/cli.ts', 'export const onlyUsedBySubmodule = 1;\n');
   write('scripts/tests/owned.test.mjs', 'import "missing-owned-dependency";\n');
   write('obsidian-plugin/package.json', '{"name":"independent-plugin","version":"1.0.0"}\n');
   write(
     'obsidian-plugin/test/plugin.test.ts',
-    'import "obsidian"; import { onlyUsedBySubmodule } from "../../src/server.js"; console.log(onlyUsedBySubmodule);\n',
+    'import "obsidian"; import { onlyUsedBySubmodule } from "../../src/cli.js"; console.log(onlyUsedBySubmodule);\n',
   );
   const analyze = () => {
     const result = spawnSync(process.execPath, [knip, '--reporter', 'json'], {
@@ -51,7 +51,7 @@ test('Knip analyzes utility tests while excluding a populated independent submod
       ownTest.unlisted.map((item) => item.name),
       ['missing-owned-dependency'],
     );
-    const source = report.issues.find((issue) => issue.file === 'src/server.ts');
+    const source = report.issues.find((issue) => issue.file === 'src/cli.ts');
     assert.deepEqual(
       source.exports.map((item) => item.name),
       ['onlyUsedBySubmodule'],

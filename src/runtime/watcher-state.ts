@@ -7,7 +7,7 @@ import { config } from './config.js';
  * (`.bmd.db-watch.json`, covered by the `.bmd.db*` ignore rule), so each vault
  * carries its own daemon identity and tests never see a shared one.
  */
-export interface WatcherState {
+interface WatcherState {
   pid: number;
   startedAt: string;
 }
@@ -21,7 +21,7 @@ export interface WatcherStatus {
 
 const HEARTBEAT_STALE_SECONDS = 60;
 
-export function watcherStatePath(): string {
+function watcherStatePath(): string {
   return `${config.dbPath}-watch.json`;
 }
 

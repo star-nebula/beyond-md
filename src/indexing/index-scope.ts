@@ -8,7 +8,7 @@ export function pathType(filePath: string): string {
 }
 
 /** True when the user turned this type off in `.bmd.db-settings.json`. */
-export function isTypeDisabled(filePath: string): boolean {
+function isTypeDisabled(filePath: string): boolean {
   const disabled = config.disabledTypes;
   if (disabled.length === 0) return false;
   return disabled.includes(pathType(filePath));

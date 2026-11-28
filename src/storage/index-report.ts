@@ -4,7 +4,7 @@ import { isIndexableSource, sourceLabel } from '../content/source-formats.js';
 import { createIgnorePolicy } from '../vault/ignore.js';
 import { getDb } from './db.js';
 
-export interface TypeCount {
+interface TypeCount {
   type: string;
   count: number;
 }
@@ -24,7 +24,7 @@ export interface ParseFailure {
 }
 
 /** Indexed note count per type, Markdown first then by count desc. */
-export function countNotesByType(): TypeCount[] {
+function countNotesByType(): TypeCount[] {
   const rows = getDb().prepare('SELECT path FROM notes').all() as Array<{ path: string }>;
   const counts = new Map<string, number>();
   for (const { path } of rows) {
