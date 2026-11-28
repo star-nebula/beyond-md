@@ -1,5 +1,5 @@
 import { isIndexableSource, isMarkdownPath, sourceKindForPath } from '../content/source-formats.js';
-import { config } from './config.js';
+import { config } from '../runtime/config.js';
 
 /** The type name a path belongs to, using `md` for Markdown like the index does. */
 export function pathType(filePath: string): string {

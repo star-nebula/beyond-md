@@ -32,7 +32,6 @@ import {
   prepareEmbeddingInput,
 } from '../inference/embedder.js';
 import { config } from '../runtime/config.js';
-import { shouldIndexFile } from '../runtime/index-scope.js';
 import type { ChunkPolicy } from '../storage/db.js';
 import {
   cleanupIgnoredNotes,
@@ -81,6 +80,7 @@ import {
   type ContentFilter,
 } from './content-filter.js';
 import { reportIndexProgress, type IndexRunContext as OwnerRunContext } from './index-owner.js';
+import { shouldIndexFile } from './index-scope.js';
 import { retryIndexWrite } from './index-write.js';
 
 export interface IndexRunContext extends OwnerRunContext {

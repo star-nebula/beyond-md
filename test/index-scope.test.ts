@@ -7,7 +7,7 @@ import { afterAll, beforeAll, describe, it } from 'vitest';
 const vaultDir = mkdtempSync(path.join(tmpdir(), 'bmd-scope-test-'));
 process.env.OBSIDIAN_VAULT_PATH = vaultDir;
 
-const { shouldIndexFile, pathType } = await import('../src/runtime/index-scope.js');
+const { shouldIndexFile, pathType } = await import('../src/indexing/index-scope.js');
 const { readVaultSettings, writeVaultSettings, vaultSettingsPath } =
   await import('../src/runtime/vault-settings.js');
 const { extensionsForType } = await import('../src/content/source-formats.js');
