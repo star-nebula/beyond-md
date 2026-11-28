@@ -1,7 +1,40 @@
 #!/usr/bin/env node
-import { mkdirSync, readFileSync, rmSync } from 'node:fs';
+import { mkdirSync, readdirSync, readFileSync, rmSync } from 'node:fs';
+import path from 'node:path';
 import { assertEvalQuality } from '../eval/quality.ts';
+import { isIndexableSource } from '../src/content/source-formats.ts';
+import { createIgnorePolicy } from '../src/vault/ignore.ts';
 import { localModelEnv, runNpm } from './run-command.mjs';
+
+const VAULT = path.resolve('fixtures/obsidian-help/dataset');
+
+// Count what the indexer will actually store: the same extension gate
+// (`isIndexableSource`) and the same ignore policy, with no user patterns and no
+// `.gitignore` layer, matching the env this gate hands to `eval` below.
+function countIndexableNotes(vaultPath) {
+  const policy = createIgnorePolicy({
+    vaultPath,
+    ignorePatterns: [],
+    includePatterns: [],
+    respectGitignore: false,
+  });
+  let count = 0;
+  const walk = (dir) => {
+    for (const entry of readdirSync(dir, { withFileTypes: true, encoding: 'utf-8' })) {
+      const full = path.join(dir, entry.name);
+      const rel = path.relative(vaultPath, full).split(path.sep).join('/');
+      if (entry.isDirectory()) {
+        if (!policy.isIgnored(`${rel}/`)) walk(full);
+      } else if (entry.isFile() && isIndexableSource(rel) && !policy.isIgnored(rel)) {
+        count += 1;
+      }
+    }
+  };
+  walk(vaultPath);
+  return count;
+}
+
+const expectedNoteCount = countIndexableNotes(VAULT);
 
 const env = localModelEnv();
 // Evaluation selects the entire pinned corpus, independently of personal vault settings.
@@ -41,11 +74,14 @@ try {
       }
       const result = JSON.parse(readFileSync(output, 'utf8'));
       const meta = result.meta;
+      console.log(
+        `[eval:quality] expected notes = ${expectedNoteCount}, actual = ${meta.note_count}`,
+      );
       if (
         meta.rerank !== rerank ||
         meta.model !== env.LOCAL_EMBEDDING_MODEL ||
         meta.rerank_model !== (rerank ? env.RERANKER_MODEL : null) ||
-        meta.note_count !== 171 ||
+        meta.note_count !== expectedNoteCount ||
         meta.golden_set_size !== 58 ||
         meta.k !== 10
       ) {
