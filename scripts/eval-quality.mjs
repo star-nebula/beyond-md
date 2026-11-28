@@ -1,12 +1,15 @@
 #!/usr/bin/env node
-import { mkdirSync, readdirSync, readFileSync, rmSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync } from 'node:fs';
 import path from 'node:path';
 import { assertEvalQuality } from '../eval/quality.ts';
 import { isIndexableSource } from '../src/content/source-formats.ts';
 import { createIgnorePolicy } from '../src/vault/ignore.ts';
 import { localModelEnv, runNpm } from './run-command.mjs';
 
-const VAULT = path.resolve('fixtures/obsidian-help/dataset');
+// Single source for the corpus location: the same argument goes to `--vault`
+// and is resolved once for the note count.
+const VAULT_ARG = 'fixtures/obsidian-help/dataset';
+const VAULT = path.resolve(VAULT_ARG);
 
 // Count what the indexer will actually store: the same extension gate
 // (`isIndexableSource`) and the same ignore policy, with no user patterns and no
@@ -34,8 +37,6 @@ function countIndexableNotes(vaultPath) {
   return count;
 }
 
-const expectedNoteCount = countIndexableNotes(VAULT);
-
 const env = localModelEnv();
 // Evaluation selects the entire pinned corpus, independently of personal vault settings.
 // Keep this policy local to the quality gate; runtime commands retain user filters.
@@ -54,6 +55,10 @@ try {
   for (const { output } of modes) rmSync(output, { force: true });
   process.exitCode = runNpm(['run', 'eval:prepare-obsidian-help'], { env });
   if (process.exitCode === 0) {
+    if (!existsSync(VAULT)) {
+      throw new Error(`[eval:quality] corpus not found at ${VAULT}`);
+    }
+    const expectedNoteCount = countIndexableNotes(VAULT);
     for (const { rerank, output } of modes) {
       const status = runNpm(
         [
@@ -61,7 +66,7 @@ try {
           'eval',
           '--',
           '--vault',
-          'fixtures/obsidian-help/dataset',
+          VAULT_ARG,
           '--output',
           output,
           ...(rerank ? ['--rerank'] : []),
