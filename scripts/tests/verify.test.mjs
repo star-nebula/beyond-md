@@ -132,6 +132,8 @@ test('Vitest vault setup clears inherited settings and permits fixture-specific 
   const result = spawnSync(
     process.execPath,
     [
+      '--import',
+      'tsx',
       '--input-type=module',
       '--eval',
       `
