@@ -46,8 +46,16 @@ describe('default real GTE reranker', () => {
       title: `Document ${index}`,
       snippet,
     }));
-    const scores = await reranker.scoreAll(query, candidates);
+    const outcome = await reranker.scoreAllWithStatus(query, candidates);
 
+    // "Model never loaded" and "every document scored the same" both used to look
+    // like a violated `scores must vary`. Keep them apart: an unapplied rerank is
+    // reported as such, with the load/inference cause.
+    if (!outcome.applied) {
+      assert.fail(`reranker did not run: ${outcome.error ?? 'unknown cause'}`);
+    }
+
+    const scores = outcome.scores;
     assert.strictEqual(scores.length, candidates.length);
     assert.ok(scores.every(Number.isFinite), 'all scores must be finite');
     assert.ok(new Set(scores).size > 1, 'scores must vary across documents');

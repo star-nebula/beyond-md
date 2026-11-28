@@ -1486,6 +1486,33 @@ function fetchMissingChunkTexts(candidates: RawResult[]): void {
 }
 
 /**
+ * Aggregate outcome of reranking in this process. `applied` is true only when
+ * every rerank attempt that ran produced model scores; evaluation reads this to
+ * decide whether the rerank floor was actually exercised.
+ */
+export interface RerankRunStatus {
+  attempted: boolean;
+  applied: boolean;
+  error: string | null;
+}
+
+let rerankRunStatus: RerankRunStatus = { attempted: false, applied: false, error: null };
+
+export function getRerankRunStatus(): RerankRunStatus {
+  return { ...rerankRunStatus };
+}
+
+function recordRerankRun(applied: boolean, error: string | null): void {
+  rerankRunStatus = rerankRunStatus.attempted
+    ? {
+        attempted: true,
+        applied: rerankRunStatus.applied && applied,
+        error: rerankRunStatus.error ?? error,
+      }
+    : { attempted: true, applied, error };
+}
+
+/**
  * Apply cross-encoder re-ranking to a candidate list.
  * `query` is used as the reranker prompt (use primary query for multi-query).
  * Mutates nothing — returns a new sorted array.
@@ -1499,7 +1526,7 @@ async function applyRerank(
   try {
     const candidates = results.slice(0, candidateLimit);
     fetchMissingChunkTexts(candidates); // sync — better-sqlite3 has no async API
-    const rerankScores = await reranker.scoreAll(
+    const outcome = await reranker.scoreAllWithStatus(
       query,
       candidates.map((c): RerankCandidate => ({
         title: c.title,
@@ -1507,6 +1534,15 @@ async function applyRerank(
         snippet: c.snippet,
       })),
     );
+    if (!outcome.applied) {
+      // The reranker wrote an explicit warning with the cause. Do not blend
+      // fabricated zero logits — that silently changed the ordering while
+      // looking like rerank had run. Keep the retrieval order instead.
+      recordRerankRun(false, outcome.error);
+      return results;
+    }
+    recordRerankRun(true, null);
+    const rerankScores = outcome.scores;
     // Position-aware blending: mix normalized hybrid score with sigmoid(logit).
     // Pre-rerank hybrid position determines how much we trust retrieval vs reranker:
     //   ranks  0-9  → 75% hybrid + 25% reranker  (high retrieval confidence)
@@ -1535,9 +1571,9 @@ async function applyRerank(
     blended.sort((a, b) => b.score - a.score);
     return blended.map(({ c, score }) => ({ ...c, score }));
   } catch (err) {
-    process.stderr.write(
-      `Reranking failed: ${err instanceof Error ? err.message : String(err)}. Returning original order.\n`,
-    );
+    const message = err instanceof Error ? err.message : String(err);
+    recordRerankRun(false, message);
+    process.stderr.write(`Reranking failed: ${message}. Returning original order.\n`);
     return results;
   }
 }

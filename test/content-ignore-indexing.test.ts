@@ -54,9 +54,14 @@ const stage = await import('../src/storage/index-rebuild.js');
 const { getEmbeddingDim, clearOllamaSemaphore } = await import('../src/inference/embedder.js');
 const { reranker } = await import('../src/inference/reranker.js');
 const capturedCandidates: string[] = [];
-vi.spyOn(reranker, 'scoreAll').mockImplementation((_query, candidates) => {
+vi.spyOn(reranker, 'scoreAllWithStatus').mockImplementation((_query, candidates) => {
   capturedCandidates.push(...candidates.map((candidate) => JSON.stringify(candidate)));
-  return Promise.resolve(candidates.map(() => 1));
+  return Promise.resolve({
+    scores: candidates.map(() => 1),
+    attempted: true,
+    applied: true,
+    error: null,
+  });
 });
 const { search, readNotes } = await import('../src/search/searcher.js');
 const rule = '/%%[\\s\\S]*?%%/g';

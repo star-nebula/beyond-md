@@ -8,66 +8,109 @@ export interface RerankCandidate {
   snippet: string;
 }
 
+export interface RerankStatus {
+  /** Whether a scoring attempt actually ran (false before the first call). */
+  attempted: boolean;
+  /** Whether the scores came from the model on this attempt. */
+  applied: boolean;
+  /** Cause when `applied` is false; null otherwise. */
+  error: string | null;
+}
+
+export interface RerankOutcome extends RerankStatus {
+  /** One score per candidate, in input order. All zeros when `applied` is false. */
+  scores: number[];
+}
+
 export class CrossEncoderReranker {
   private pipeline: RerankerPipeline | null = null;
   private device: RerankerDevice | null = null;
   private loadPromise: Promise<void> | null = null;
+  private lastStatus: RerankStatus = { attempted: false, applied: false, error: null };
 
   constructor(
     public readonly modelName: string,
     private readonly maxLength = modelName === DEFAULT_RERANKER_MODEL ? 256 : 128,
   ) {}
 
+  /** Outcome of the most recent scoring attempt. */
+  get status(): RerankStatus {
+    return { ...this.lastStatus };
+  }
+
   /**
    * Score all candidates against the query.
    * Returns scores in the same order as the input (NOT reordered).
    * Caller is responsible for sorting and slicing.
-   * Returns all-zeros on pipeline error (graceful degradation).
+   *
+   * Never throws: on load or inference failure it writes a warning to stderr,
+   * records the cause in `status`, and returns all zeros. Callers that need to
+   * distinguish "model did not run" from "every candidate scored 0" must use
+   * `scoreAllWithStatus` — the zero-filled array alone cannot tell them apart.
    */
   async scoreAll(query: string, candidates: RerankCandidate[]): Promise<number[]> {
-    if (candidates.length === 0) return [];
+    return (await this.scoreAllWithStatus(query, candidates)).scores;
+  }
+
+  /**
+   * Like `scoreAll`, but returns whether the model actually produced the scores
+   * and why it did not. Never throws.
+   */
+  async scoreAllWithStatus(query: string, candidates: RerankCandidate[]): Promise<RerankOutcome> {
+    if (candidates.length === 0)
+      return { scores: [], attempted: false, applied: true, error: null };
 
     try {
+      let scores: number[];
       if (this.modelName === DEFAULT_RERANKER_MODEL) {
         this.device ??= new RerankerDevice(this.modelName, this.maxLength);
-        return await this.device.scoreAll(query, candidates, () =>
+        scores = await this.device.scoreAll(query, candidates, () =>
           this.scoreCpu(query, candidates),
         );
+      } else {
+        scores = await this.scoreCpu(query, candidates);
       }
-      return await this.scoreCpu(query, candidates);
-    } catch {
-      return candidates.map(() => 0);
+      this.lastStatus = { attempted: true, applied: true, error: null };
+      return { scores, attempted: true, applied: true, error: null };
+    } catch (error) {
+      const errorText = describeRerankError(error);
+      this.lastStatus = { attempted: true, applied: false, error: errorText };
+      process.stderr.write(
+        `\n[rerank] WARNING: rerank did not run — results are unranked. Cause: ${errorText}\n`,
+      );
+      return {
+        scores: candidates.map(() => 0),
+        attempted: true,
+        applied: false,
+        error: errorText,
+      };
     }
   }
 
   private async scoreCpu(query: string, candidates: RerankCandidate[]): Promise<number[]> {
     await this.ensureLoaded();
-    try {
-      const inputs = candidates.map((c) => ({
-        text: query,
-        text_pair: `${c.title}\n\n${c.chunkText ?? c.snippet}`,
-      }));
+    const inputs = candidates.map((c) => ({
+      text: query,
+      text_pair: `${c.title}\n\n${c.chunkText ?? c.snippet}`,
+    }));
 
-      // Process in sub-batches of four to bound peak attention memory.
-      const BATCH_SIZE = 4;
-      const outputs: Array<Array<{ label: string; score: number }> | undefined> = [];
-      for (let i = 0; i < inputs.length; i += BATCH_SIZE) {
-        const batch = inputs.slice(i, i + BATCH_SIZE);
-        // Our model adapter returns one label/score array per input.
-        // LABEL_1 carries the raw relevance logit for both model paths.
-        // Do not cast to a concrete type — noUncheckedIndexedAccess must stay active
-        const batchOutputs = (await (
-          this.pipeline as (i: unknown[], o?: unknown) => Promise<unknown>
-        )(batch, {
-          truncation: true,
-        })) as Array<Array<{ label: string; score: number }> | undefined>;
-        outputs.push(...batchOutputs);
-      }
-
-      return candidates.map((_, i) => outputs[i]?.find((x) => x.label === 'LABEL_1')?.score ?? 0);
-    } catch {
-      return candidates.map(() => 0);
+    // Process in sub-batches of four to bound peak attention memory.
+    const BATCH_SIZE = 4;
+    const outputs: Array<Array<{ label: string; score: number }> | undefined> = [];
+    for (let i = 0; i < inputs.length; i += BATCH_SIZE) {
+      const batch = inputs.slice(i, i + BATCH_SIZE);
+      // Our model adapter returns one label/score array per input.
+      // LABEL_1 carries the raw relevance logit for both model paths.
+      // Do not cast to a concrete type — noUncheckedIndexedAccess must stay active
+      const batchOutputs = (await (
+        this.pipeline as (i: unknown[], o?: unknown) => Promise<unknown>
+      )(batch, {
+        truncation: true,
+      })) as Array<Array<{ label: string; score: number }> | undefined>;
+      outputs.push(...batchOutputs);
     }
+
+    return candidates.map((_, i) => outputs[i]?.find((x) => x.label === 'LABEL_1')?.score ?? 0);
   }
 
   private async ensureLoaded(): Promise<void> {
@@ -75,9 +118,19 @@ export class CrossEncoderReranker {
     if (!this.loadPromise) {
       // Assign loadPromise BEFORE awaiting — prevents race where two concurrent
       // callers both see loadPromise === null and load the model twice.
-      this.loadPromise = this._loadModel().then((p) => {
-        this.pipeline = p;
-      });
+      // On rejection, drop the cached promise so the next call retries the load
+      // instead of replaying the same failure forever (which used to make every
+      // later call return zeros in 0–1ms).
+      const load = this._loadModel().then(
+        (p) => {
+          this.pipeline = p;
+        },
+        (error: unknown) => {
+          this.loadPromise = null;
+          throw error;
+        },
+      );
+      this.loadPromise = load;
     }
     await this.loadPromise;
   }
@@ -85,6 +138,13 @@ export class CrossEncoderReranker {
   protected _loadModel(): Promise<RerankerPipeline> {
     return loadRerankerModel(this.modelName, this.maxLength, 'cpu');
   }
+}
+
+/** Flatten an error and its cause into one line so the warning names the real failure. */
+function describeRerankError(error: unknown): string {
+  if (!(error instanceof Error)) return String(error);
+  const cause = error.cause instanceof Error ? ` (cause: ${error.cause.message})` : '';
+  return `${error.name}: ${error.message}${cause}`;
 }
 
 /** Module-level singleton imported by searcher.ts. */

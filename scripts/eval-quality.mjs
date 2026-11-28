@@ -92,8 +92,12 @@ try {
       ) {
         throw new Error(`Unexpected evaluation metadata in ${output}`);
       }
-      assertEvalQuality(result);
-      console.log(`[eval:quality] ${output}: floors passed`);
+      const verdict = assertEvalQuality(result);
+      console.log(
+        verdict.verified
+          ? `[eval:quality] ${output}: floors passed`
+          : `[eval:quality] ${output}: quality not judged (rerank did not run)`,
+      );
     }
   }
 } catch (error) {

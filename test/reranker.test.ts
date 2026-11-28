@@ -439,7 +439,7 @@ describe('GTE default reranker', () => {
 });
 
 describe('CrossEncoderReranker.ensureLoaded failure', () => {
-  it('keeps recoverable reranking diagnostics out of terminal output', async () => {
+  it('warns on stderr and reports the failure instead of hiding it', async () => {
     const stderr = vi.spyOn(process.stderr, 'write').mockImplementation(() => true);
     try {
       const r = new CrossEncoderReranker('mock-model');
@@ -447,7 +447,15 @@ describe('CrossEncoderReranker.ensureLoaded failure', () => {
         throw new Error('model failed');
       };
       assert.deepEqual(await r.scoreAll('q', [{ title: 'A', snippet: 'a' }]), [0]);
-      assert.equal(stderr.mock.calls.length, 0);
+      assert.equal(r.status.applied, false);
+      assert.equal(r.status.attempted, true);
+      assert.match(r.status.error ?? '', /model failed/);
+      assert.ok(
+        stderr.mock.calls.some((c) =>
+          c[0]?.toString().includes('[rerank] WARNING: rerank did not run'),
+        ),
+        'the failure must produce a visible warning',
+      );
     } finally {
       stderr.mockRestore();
     }
@@ -467,5 +475,29 @@ describe('CrossEncoderReranker.ensureLoaded failure', () => {
     assert.strictEqual(scores.length, 2);
     assert.strictEqual(scores[0], 0);
     assert.strictEqual(scores[1], 0);
+  });
+
+  it('retries the load on the next call after a rejected loadPromise', async () => {
+    const stderr = vi.spyOn(process.stderr, 'write').mockImplementation(() => true);
+    try {
+      const r = new CrossEncoderReranker('mock-model');
+      let loadAttempts = 0;
+      (r as unknown as Record<string, unknown>)['_loadModel'] = () => {
+        loadAttempts++;
+        if (loadAttempts === 1) return Promise.reject(new Error('first load failed'));
+        return Promise.resolve(makeMockPipeline(() => 0.7));
+      };
+
+      const first = await r.scoreAllWithStatus('q', [{ title: 'A', snippet: 'a' }]);
+      assert.equal(first.applied, false);
+      assert.equal(r.status.applied, false);
+
+      const second = await r.scoreAllWithStatus('q', [{ title: 'A', snippet: 'a' }]);
+      assert.equal(second.applied, true);
+      assert.strictEqual(loadAttempts, 2, 'the rejected load must not be replayed from cache');
+      assert.ok(Math.abs(second.scores[0]! - 0.7) < 0.001);
+    } finally {
+      stderr.mockRestore();
+    }
   });
 });

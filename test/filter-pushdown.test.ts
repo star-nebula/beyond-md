@@ -233,8 +233,15 @@ describe('filter pushdown', () => {
     // that the pool handed to it was the filtered one. The real cross-encoder would
     // download ~570 MB.
     const scoreAll = vi
-      .spyOn(reranker, 'scoreAll')
-      .mockImplementation((_query, candidates) => Promise.resolve(candidates.map(() => 0)));
+      .spyOn(reranker, 'scoreAllWithStatus')
+      .mockImplementation((_query, candidates) =>
+        Promise.resolve({
+          scores: candidates.map(() => 0),
+          attempted: true,
+          applied: true,
+          error: null,
+        }),
+      );
     try {
       const results = await search('alpha', {
         mode: 'hybrid',

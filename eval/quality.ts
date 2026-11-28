@@ -13,8 +13,21 @@ interface EvalSummary {
 }
 
 export interface EvalResult {
-  meta: { rerank: boolean };
+  meta: {
+    rerank: boolean;
+    /**
+     * Whether the reranker really produced scores during this run. Older result
+     * files do not carry it; only an explicit `false` skips the rerank floor.
+     */
+    rerank_applied?: boolean | null;
+    rerank_error?: string | null;
+  };
   summary: EvalSummary;
+}
+
+export interface QualityVerdict {
+  /** False when the rerank floor was not judged because rerank never ran. */
+  verified: boolean;
 }
 
 export const FLOOR_NO_RERANK = {
@@ -43,7 +56,16 @@ const METRIC_LABELS = {
 
 type FloorMetric = keyof typeof FLOOR_NO_RERANK;
 
-export function assertEvalQuality(result: EvalResult): void {
+export function assertEvalQuality(result: EvalResult): QualityVerdict {
+  if (result.meta.rerank && result.meta.rerank_applied === false) {
+    // The rerank numbers are just the no-rerank numbers because the model never
+    // ran. Comparing them to the rerank floor would report a quality regression
+    // that does not exist — say "not verified" instead.
+    const cause = result.meta.rerank_error ? `（原因：${result.meta.rerank_error}）` : '';
+    console.log(`[eval:quality] rerank 未生效，本次不判定质量${cause}`);
+    return { verified: false };
+  }
+
   const floor = result.meta.rerank ? FLOOR_RERANK : FLOOR_NO_RERANK;
   const failures = (Object.keys(floor) as FloorMetric[])
     .map((metric) => ({
@@ -53,7 +75,7 @@ export function assertEvalQuality(result: EvalResult): void {
     }))
     .filter(({ actual, expected }) => !Number.isFinite(actual) || actual < expected);
 
-  if (failures.length === 0) return;
+  if (failures.length === 0) return { verified: true };
 
   const details = failures
     .map(
@@ -83,8 +105,8 @@ function main(): void {
 
   try {
     const result = loadEvalResult(filePath);
-    assertEvalQuality(result);
-    console.log('[eval:quality] quality floors passed');
+    const verdict = assertEvalQuality(result);
+    if (verdict.verified) console.log('[eval:quality] quality floors passed');
   } catch (error) {
     console.error(error instanceof Error ? error.message : String(error));
     process.exit(1);

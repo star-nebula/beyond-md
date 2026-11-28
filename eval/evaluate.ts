@@ -121,7 +121,7 @@ async function main(): Promise<void> {
   // 2. Dynamic imports (after env is set)
   const { openIndexDatabase, createIndexService } =
     await import('../src/indexing/index-service.js');
-  const { search } = await import('../src/search/searcher.js');
+  const { search, getRerankRunStatus } = await import('../src/search/searcher.js');
 
   // 3. Load golden set
   if (!fs.existsSync(goldenSet)) {
@@ -187,6 +187,19 @@ async function main(): Promise<void> {
   // 7. Aggregate metrics
   const summary = aggregateMetrics(perQuery);
 
+  // Whether reranking really ran (model loaded + inference succeeded) is a fact
+  // recorded by the search pipeline, not the --rerank flag. The flag only says
+  // it was requested; a missing model must not look like a quality regression.
+  const rerankRun = getRerankRunStatus();
+  const rerankApplied = rerank ? rerankRun.attempted && rerankRun.applied : null;
+  const rerankError =
+    rerank && rerankApplied === false
+      ? (rerankRun.error ?? 'rerank was requested but never ran')
+      : null;
+  if (rerankApplied === false) {
+    console.error(`[eval] WARNING: rerank did not run this evaluation. Cause: ${rerankError}`);
+  }
+
   // By category
   const categories = [...new Set(queries.map((q) => q.category))];
   const byCategory: Record<string, ReturnType<typeof aggregateMetrics>> = {};
@@ -203,6 +216,8 @@ async function main(): Promise<void> {
       model,
       rerank,
       rerank_model: rerank ? config.rerankerModel : null,
+      rerank_applied: rerankApplied,
+      rerank_error: rerankError,
       vault: path.relative(repoRoot, vault),
       note_count: noteCount,
       chunk_count: chunkCount,

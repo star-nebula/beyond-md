@@ -1493,7 +1493,12 @@ describe('rerank option', () => {
   });
 
   it('applies rerank in hybrid mode', async () => {
-    vi.spyOn(reranker, 'scoreAll').mockResolvedValue([0.9, 0.5, 0.1]);
+    vi.spyOn(reranker, 'scoreAllWithStatus').mockResolvedValue({
+      scores: [0.9, 0.5, 0.1],
+      attempted: true,
+      applied: true,
+      error: null,
+    });
     const results = await search('zettelkasten', {
       mode: 'hybrid',
       limit: 3,
@@ -1504,7 +1509,7 @@ describe('rerank option', () => {
 
   it('falls back to original order when reranker throws', async () => {
     bumpIndexVersion(); // invalidate cache from previous rerank test
-    vi.spyOn(reranker, 'scoreAll').mockRejectedValue(new Error('pipeline exploded'));
+    vi.spyOn(reranker, 'scoreAllWithStatus').mockRejectedValue(new Error('pipeline exploded'));
     const stderrSpy = vi.spyOn(process.stderr, 'write').mockImplementation(() => true);
     const results = await search('zettelkasten', {
       mode: 'hybrid',
@@ -1538,7 +1543,12 @@ describe('rerank option', () => {
   });
 
   it('applies rerank in multi-query hybrid mode', async () => {
-    vi.spyOn(reranker, 'scoreAll').mockResolvedValue([0.9, 0.5, 0.1]);
+    vi.spyOn(reranker, 'scoreAllWithStatus').mockResolvedValue({
+      scores: [0.9, 0.5, 0.1],
+      attempted: true,
+      applied: true,
+      error: null,
+    });
     const results = await search('zettelkasten', {
       mode: 'hybrid',
       limit: 3,
