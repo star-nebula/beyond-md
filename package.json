@@ -55,7 +55,9 @@
     "sqlite"
   ],
   "author": "flowing-abyss",
-  "contributors": ["star-nebula"],
+  "contributors": [
+    "star-nebula"
+  ],
   "license": "MIT",
   "repository": {
     "type": "git",
