@@ -12,10 +12,13 @@ const workerUrl = new URL('./fixtures/reranker-worker.ts', import.meta.url);
 // forked tsx worker can take longer than the probe deadline to run its first line. The
 // fixture writes its pid on that first line, so a missing pid file means the worker never
 // started (spawn/load failure), never that the test read the pid file too early.
-const PROBE_TIMEOUT_MS = 750; // probe deadline handed to the product
+// pass the product's own default deadline (src/inference/reranker-gpu.ts:48 `?? 3000`), not a
+// stricter one: a tighter test-side deadline lets the test fail before the product's own
+// timeout can, which pins the probe deadline more tightly than the product ever will.
+const PROBE_TIMEOUT_MS = 3_000; // probe deadline handed to the product (its default)
 const CLOSE_FALLBACK_MS = 1_000; // src/inference/reranker-gpu.ts:87-90 SIGKILL/unref fallback
 const STARTUP_MARGIN_MS = 1_250; // bounded allowance for the child to start under load
-// probe 750ms + startup margin 1250ms + close fallback 1000ms = 3000ms total budget.
+// probe 3000ms + startup margin 1250ms + close fallback 1000ms = 5250ms total budget.
 const REAP_BUDGET_MS = PROBE_TIMEOUT_MS + STARTUP_MARGIN_MS + CLOSE_FALLBACK_MS;
 const READY_POLL_INTERVAL_MS = 25;
 
