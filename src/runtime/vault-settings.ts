@@ -26,7 +26,7 @@ export function normalizeTypes(values: readonly unknown[]): string[] {
     const type = value.trim().toLowerCase();
     if (type) seen.add(type);
   }
-  return [...seen].sort();
+  return [...seen].sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
 }
 
 export function readVaultSettings(vaultPath: string): VaultSettings {
