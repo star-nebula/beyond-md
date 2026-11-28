@@ -26,7 +26,7 @@ const NPM_CLI = process.env.npm_execpath;
 // Upstream transitive deprecations (exceljs/cheerio dependency trees) are informational, but a
 // deprecation aimed at our own package means the published tarball is broken. Keep those two
 // cases apart so a real install on a machine without npm warnings still fails loudly.
-export function assertInstallStderr(stderr) {
+function assertInstallStderr(stderr) {
   const lines = stderr.split(/\r?\n/);
   const deprecatedLines = lines.filter((line) => /^npm warn deprecated /.test(line));
   const remainingLines = lines.filter((line) => !/^npm warn deprecated /.test(line)).join('\n');
@@ -177,7 +177,10 @@ const smokeRoot = mkdtempSync(path.join(tmpdir(), 'bmd-native-recovery-smoke-'))
 const artifactsDir = path.join(smokeRoot, 'artifacts');
 const globalPrefix = path.join(smokeRoot, 'global');
 const cacheHome = path.join(smokeRoot, 'cache');
-const cacheDir = path.join(cacheHome, PACKAGE_NAME);
+// The published package is beyond-md, but the native-heal cache directory keeps the
+// upstream name: src/runtime/auto-heal.ts writes to
+// join(XDG_CACHE_HOME, 'obsidian-hybrid-search'). Do not follow PACKAGE_NAME here.
+const cacheDir = path.join(cacheHome, 'obsidian-hybrid-search');
 const temporaryRoot = path.join(smokeRoot, 'tmp');
 const npmCache = path.join(smokeRoot, 'npm-cache');
 const fakeBin = path.join(smokeRoot, 'fake-bin');

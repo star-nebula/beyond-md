@@ -26,6 +26,68 @@ function assertStatus(status) {
   assert.equal(status.context_length, 512);
   assert.equal(status.chunk_tokens, 512);
 }
+
+const sleepSync = (ms) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
+
+function runInstalledCli(cli, env, args) {
+  return spawnSync(process.execPath, [cli, ...args], {
+    env,
+    cwd: env.OBSIDIAN_VAULT_PATH,
+    encoding: 'utf8',
+    timeout: 30_000,
+  });
+}
+
+/**
+ * The packaged search command auto-spawns a detached `bmd serve --run` whose cwd is
+ * this vault (src/runtime/serve-state.ts), and Windows refuses to delete a directory
+ * that is still a live process's working directory. Stop that service through the
+ * same installed CLI this smoke exercised, then wait for the process to be gone.
+ */
+function stopDetachedServe(cli, env) {
+  const before = runInstalledCli(cli, env, ['serve', '--status']);
+  const beforeOutput = String(before.stdout ?? '').trim();
+  let pid;
+  try {
+    pid = JSON.parse(beforeOutput).pid;
+  } catch {
+    pid = undefined;
+  }
+  if (!Number.isInteger(pid)) {
+    console.log(`  cleanup: serve --status -> ${beforeOutput}`);
+    return;
+  }
+  const stopped = runInstalledCli(cli, env, ['serve', '--stop']);
+  process.stdout.write(`  cleanup: ${String(stopped.stdout ?? '').trim()}\n`);
+  const deadline = Date.now() + 15_000;
+  while (Date.now() < deadline) {
+    try {
+      process.kill(pid, 0);
+    } catch {
+      break;
+    }
+    sleepSync(100);
+  }
+  const after = runInstalledCli(cli, env, ['serve', '--status']);
+  console.log(`  cleanup: serve --status -> ${String(after.stdout ?? '').trim()}`);
+}
+
+/** Remove the vault, tolerating the short window where Windows still holds the cwd. */
+function removeVault(root) {
+  const deadline = Date.now() + 15_000;
+  for (;;) {
+    try {
+      rmSync(root, { recursive: true, force: true });
+      return;
+    } catch (error) {
+      const code = error?.code;
+      const retriable = code === 'EPERM' || code === 'EBUSY' || code === 'ENOTEMPTY';
+      if (!retriable || Date.now() > deadline) throw error;
+      sleepSync(100);
+    }
+  }
+}
+
 export async function smokeProcess(packageRoot, inheritedEnv = process.env) {
   const root = mkdtempSync(path.join(tmpdir(), 'bmd-packaged-process-'));
   const cli = path.join(packageRoot, 'dist/src/cli.js');
@@ -40,6 +102,7 @@ export async function smokeProcess(packageRoot, inheritedEnv = process.env) {
     OBSIDIAN_CONTENT_IGNORE_PATTERNS: '',
   };
   delete env.OBSIDIAN_CHUNK_TOKENS;
+  let primaryError;
   try {
     mkdirSync(path.join(root, 'notes'));
     mkdirSync(path.join(root, 'kitchen'));
@@ -118,7 +181,20 @@ export async function smokeProcess(packageRoot, inheritedEnv = process.env) {
     run(['reindex'], false);
     assertSearch(run(['search', hidden, '--mode', 'fulltext', '--json']));
     console.log('installed CLI smoke passed');
-  } finally {
-    rmSync(root, { recursive: true, force: true });
+  } catch (error) {
+    primaryError = error;
   }
+  try {
+    stopDetachedServe(cli, env);
+    removeVault(root);
+  } catch (cleanupError) {
+    // Cleanup must never mask the smoke's own failure; only a successful run reports it.
+    if (primaryError === undefined) throw cleanupError;
+    console.error(
+      `cleanup after failure also failed: ${
+        cleanupError instanceof Error ? cleanupError.message : String(cleanupError)
+      }`,
+    );
+  }
+  if (primaryError !== undefined) throw primaryError;
 }
