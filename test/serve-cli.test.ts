@@ -277,13 +277,17 @@ describe('local query service', () => {
     assert.equal(warmUp.status, 0, warmUp.stderr);
     assert.equal(serveStatus().running, true);
 
-    const shortIdle = '1';
+    // Load-induced window race in the test, not a product defect: reading the pid
+    // spawns another CLI process (hundreds of ms alone, seconds while 1.8k cases
+    // run in parallel), so a 1-second idle budget can expire before the first read
+    // lands. Keep the budget well above a status read and poll instead of a blind wait.
+    const shortIdle = '5';
     await stopAndWait();
     const query = runCli(['规则台账', '--json'], { BMD_SERVE_IDLE_SECONDS: shortIdle });
     assert.equal(query.status, 0, query.stderr);
 
-    const pid = serveStatus().pid;
-    assert.equal(typeof pid, 'number');
+    const pid = await waitForPid(5_000);
+    assert.equal(typeof pid, 'number', 'status must report the live service pid');
     const gone = await waitForExit(pid as number, 15_000);
     assert.equal(gone, true, 'service must exit after the idle timeout');
 
@@ -293,6 +297,22 @@ describe('local query service', () => {
   });
   // Keep the timeout generous: spawning two Node processes per step is slow on Windows.
 }, 60_000);
+
+/**
+ * Poll `serve --status` until it reports a pid, or the deadline passes. This is a
+ * bounded retry for the suite's load-induced window race, not a product defect:
+ * every probe spawns its own CLI process, so a single read can land after a short
+ * idle timeout has already stopped the service.
+ */
+async function waitForPid(timeoutMs: number): Promise<number | undefined> {
+  const deadline = performance.now() + timeoutMs;
+  while (performance.now() < deadline) {
+    const status = serveStatus();
+    if (typeof status.pid === 'number') return status.pid;
+    await sleep(100);
+  }
+  return undefined;
+}
 
 /** Poll until the pid is gone or the deadline passes. */
 async function waitForExit(pid: number, timeoutMs: number): Promise<boolean> {
