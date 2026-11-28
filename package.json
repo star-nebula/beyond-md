@@ -55,15 +55,16 @@
     "sqlite"
   ],
   "author": "flowing-abyss",
+  "contributors": ["star-nebula"],
   "license": "MIT",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/flowing-abyss/obsidian-hybrid-search.git"
+    "url": "git+https://github.com/star-nebula/beyond-md.git"
   },
   "bugs": {
-    "url": "https://github.com/flowing-abyss/obsidian-hybrid-search/issues"
+    "url": "https://github.com/star-nebula/beyond-md/issues"
   },
-  "homepage": "https://github.com/flowing-abyss/obsidian-hybrid-search#readme",
+  "homepage": "https://github.com/star-nebula/beyond-md#readme",
   "engines": {
     "node": "^22.22.0 || >=23.6.0"
   },
