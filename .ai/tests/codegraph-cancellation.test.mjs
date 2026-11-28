@@ -91,6 +91,9 @@ process.stdin.on('end', () => process.stdout.write(payload));
       } else {
         child.kill('SIGTERM');
       }
+      // These cleanup waits cover the launcher process alone, so they rely on
+      // waitFor's raised 5000ms default instead of an explicit budget: one
+      // process does not need the 15s reserved for the three-PID chain reap.
       if (!(await waitFor(() => closed))) {
         child.kill('SIGKILL');
         child.stdout.destroy();
@@ -105,7 +108,15 @@ process.stdin.on('end', () => process.stdout.write(payload));
   }
 });
 
-async function waitFor(predicate, timeout = 1500) {
+// Windows can take longer than 1.5s for the kernel to reclaim the handles of a
+// force-killed process tree, so a tight default made the reaping assertions flake
+// ("process chain was not reaped"). That is a waiting-budget shortfall, not a
+// product defect: the assertions stay strict and only the allowed time grows.
+// waitFor uses realSetTimeout + performance.now() (below), so it is unaffected by
+// t.mock.timers.enable({ apis: ['setTimeout'] }) around the cancellation tests —
+// raising the budget cannot change fake-timer semantics. Callers that wait on a
+// single process hold at the 5s default; the three-PID chain reap passes 15s.
+async function waitFor(predicate, timeout = 5000) {
   const until = performance.now() + timeout;
   while (!predicate()) {
     if (performance.now() >= until) return false;
@@ -296,8 +307,10 @@ for (const harness of ['opencode', 'pi']) {
     assert.equal(pids.length, 3);
     assert.ok(pids.every(alive), 'fixture process chain is ready');
     t.mock.timers.tick(deadline);
+    // The forced kill reaps three PIDs at once; 15s leaves ~5s per PID for
+    // Windows' kernel-handle reclamation, well past the observed >1.5s.
     assert.ok(
-      await waitFor(() => pids.every((pid) => !alive(pid))),
+      await waitFor(() => pids.every((pid) => !alive(pid)), 15_000),
       `process chain was not reaped: ${pids.filter(alive)}`,
     );
     await pending;
