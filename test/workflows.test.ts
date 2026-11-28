@@ -73,7 +73,7 @@ describe('release workflow contracts', () => {
     const pr = step(workflow, 'update-deps', 'Create Pull Request');
     assert.equal(pr.with?.token, '${{ steps.app-token.outputs.token }}');
     assert.equal(pr.with?.branch, 'chore/update-deps');
-    assert.equal(pr.with?.base, 'master');
+    assert.equal(pr.with?.base, 'main');
     assert.deepEqual(String(pr.with?.['add-paths']).trim().split('\n'), [
       'package.json',
       'package-lock.json',
@@ -160,7 +160,7 @@ describe('release workflow contracts', () => {
   it('connects CI completion to immutable preparation and reusable publication', () => {
     const workflow = readWorkflow('auto-tag.yml');
     assert.deepEqual(workflow.on, {
-      workflow_run: { workflows: ['CI'], types: ['completed'], branches: ['master'] },
+      workflow_run: { workflows: ['CI'], types: ['completed'], branches: ['main'] },
     });
     assert.equal(
       step(workflow, 'prepare', 'Validate completed CI and dependency PR').env?.GITHUB_TOKEN,

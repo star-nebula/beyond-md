@@ -60,7 +60,7 @@ function project(version = '1.2.4', overrides: Record<string, unknown> = {}) {
   const remote = path.join(directory, 'origin.git');
   mkdirSync(root);
   git(directory, 'init', '--bare', remote);
-  git(root, 'init', '-b', 'master');
+  git(root, 'init', '-b', 'main');
   git(root, 'config', 'user.email', 'test@example.invalid');
   git(root, 'config', 'user.name', 'Release Test');
   git(root, 'remote', 'add', 'origin', remote);
@@ -72,7 +72,7 @@ function project(version = '1.2.4', overrides: Record<string, unknown> = {}) {
   git(root, 'add', '.');
   git(root, 'commit', '--allow-empty', '-m', 'Arbitrary subject: identity comes from the PR');
   const sha = git(root, 'rev-parse', 'HEAD');
-  git(root, 'push', '-u', 'origin', 'master');
+  git(root, 'push', '-u', 'origin', 'main');
   return { root, remote, sha, parent };
 }
 function repositoryFiles(root: string): Record<string, string> {
@@ -124,7 +124,7 @@ function ciRun(sha: string, overrides: Record<string, unknown> = {}) {
     name: 'CI',
     path: '.github/workflows/ci.yml',
     head_sha: sha,
-    head_branch: 'master',
+    head_branch: 'main',
     head_repository: { full_name: REPOSITORY },
     repository: { full_name: REPOSITORY },
     event: 'push',
@@ -140,7 +140,7 @@ function dependencyPr(sha: string, overrides: Record<string, unknown> = {}) {
     merged_at: '2026-10-05T00:00:00Z',
     merge_commit_sha: sha,
     head: { ref: 'chore/update-deps', repo: { full_name: REPOSITORY } },
-    base: { ref: 'master', repo: { full_name: REPOSITORY } },
+    base: { ref: 'main', repo: { full_name: REPOSITORY } },
     ...overrides,
   };
 }
@@ -287,7 +287,7 @@ describe('release guard at GitHub API and git boundaries', () => {
   it.each([
     ['failed CI', { conclusion: 'failure' }],
     ['non-push CI', { event: 'pull_request' }],
-    ['non-master CI', { head_branch: 'feature' }],
+    ['non-main CI', { head_branch: 'feature' }],
     ['fork CI', { head_repository: { full_name: 'attacker/project' } }],
   ])('skips %s without a release candidate', async (_name, overrides) => {
     const repo = project();
@@ -326,7 +326,7 @@ describe('release guard at GitHub API and git boundaries', () => {
     assert.notEqual(result.status, 0);
     assert.equal(result.outputs, '');
   });
-  it('skips unrelated master CI even when an unrelated PR has a release-like title', async () => {
+  it('skips unrelated main CI even when an unrelated PR has a release-like title', async () => {
     const repo = project();
     const api = await githubApi(repo.sha, {
       prs: [
@@ -349,12 +349,12 @@ describe('release guard at GitHub API and git boundaries', () => {
     assert.equal(result.outputs, '');
     assert.match(result.stderr, /503/);
   });
-  it('tags a synchronized exact patch candidate still in master history after a newer commit', async () => {
+  it('tags a synchronized exact patch candidate still in main history after a newer commit', async () => {
     const repo = project();
-    writeFileSync(path.join(repo.root, 'newer.txt'), 'newer master commit');
+    writeFileSync(path.join(repo.root, 'newer.txt'), 'newer main commit');
     git(repo.root, 'add', 'newer.txt');
-    git(repo.root, 'commit', '-m', 'Newer unrelated master commit');
-    git(repo.root, 'push', 'origin', 'master');
+    git(repo.root, 'commit', '-m', 'Newer unrelated main commit');
+    git(repo.root, 'push', 'origin', 'main');
     git(repo.root, 'checkout', '--detach', repo.sha);
     const result = await run(repo.root, 'tag', '', { CANDIDATE_SHA: repo.sha });
     assert.equal(result.status, 0, result.stderr);
@@ -381,7 +381,7 @@ describe('release guard at GitHub API and git boundaries', () => {
     assert.match(result.stderr, /synchron/i);
     assert.equal(git(repo.remote, 'tag'), '');
   });
-  it('rejects a candidate outside master history', async () => {
+  it('rejects a candidate outside main history', async () => {
     const repo = project();
     git(repo.root, 'checkout', '-b', 'feature', repo.parent);
     manifests(repo.root, '1.2.4');
@@ -389,7 +389,7 @@ describe('release guard at GitHub API and git boundaries', () => {
     git(repo.root, 'commit', '-m', 'Unmerged candidate');
     const result = await run(repo.root, 'tag', '');
     assert.notEqual(result.status, 0);
-    assert.match(result.stderr, /master/);
+    assert.match(result.stderr, /main/);
     assert.equal(git(repo.remote, 'tag'), '');
   });
   it('rejects changes outside the three manifests before tagging', async () => {
@@ -397,7 +397,7 @@ describe('release guard at GitHub API and git boundaries', () => {
     writeFileSync(path.join(repo.root, 'release-policy.yml'), 'altered release policy');
     git(repo.root, 'add', '.');
     git(repo.root, 'commit', '--amend', '--no-edit');
-    git(repo.root, 'push', '--force', 'origin', 'master');
+    git(repo.root, 'push', '--force', 'origin', 'main');
     const result = await run(repo.root, 'tag', '');
     assert.notEqual(result.status, 0);
     assert.match(result.stderr, /manifest|release-policy/);
@@ -421,14 +421,14 @@ describe('release guard at GitHub API and git boundaries', () => {
     assert.match(result.stderr, /already.*different|conflict/i);
     assert.equal(git(repo.remote, 'rev-parse', 'refs/tags/v1.2.4'), repo.parent);
   });
-  it('recovers the explicit older annotated tag instead of the moving master tip', async () => {
+  it('recovers the explicit older annotated tag instead of the moving main tip', async () => {
     const repo = project();
     git(repo.root, 'tag', '-a', 'v1.2.4', '-m', 'Release');
     git(repo.root, 'push', 'origin', 'refs/tags/v1.2.4');
     manifests(repo.root, '1.2.5');
     git(repo.root, 'add', '.');
     git(repo.root, 'commit', '-m', 'Newer version');
-    git(repo.root, 'push', 'origin', 'master');
+    git(repo.root, 'push', 'origin', 'main');
     const api = await githubApi(repo.sha);
     const result = await run(repo.root, 'verify', api.url, { GITHUB_SHA: OTHER_SHA });
     assert.equal(result.status, 0, result.stderr);
@@ -438,7 +438,7 @@ describe('release guard at GitHub API and git boundaries', () => {
     ['different SHA', { head_sha: OTHER_SHA }],
     ['failed CI', { conclusion: 'failure' }],
     ['PR CI', { event: 'pull_request' }],
-    ['non-master CI', { head_branch: 'feature' }],
+    ['non-main CI', { head_branch: 'feature' }],
     ['fork CI', { head_repository: { full_name: 'attacker/project' } }],
     ['another workflow', { workflow_id: 99 }],
     ['incomplete CI', { status: 'in_progress', conclusion: null }],
@@ -452,7 +452,7 @@ describe('release guard at GitHub API and git boundaries', () => {
     assert.equal(result.outputs, '');
     assert.match(result.stderr, /re-run|rerun/i);
   });
-  it('permits explicit recovery with same-repository master dispatch CI for the exact tag SHA', async () => {
+  it('permits explicit recovery with same-repository main dispatch CI for the exact tag SHA', async () => {
     const repo = project();
     git(repo.root, 'tag', 'v1.2.4');
     git(repo.root, 'push', 'origin', 'refs/tags/v1.2.4');
@@ -475,7 +475,7 @@ describe('release guard at GitHub API and git boundaries', () => {
   });
   it('rejects malformed tag inputs instead of evaluating git revision syntax', async () => {
     const repo = project();
-    const result = await run(repo.root, 'verify', '', { RELEASE_TAG: 'master^{commit}' });
+    const result = await run(repo.root, 'verify', '', { RELEASE_TAG: 'main^{commit}' });
     assert.notEqual(result.status, 0);
     assert.equal(result.outputs, '');
     assert.match(result.stderr, /tag/);

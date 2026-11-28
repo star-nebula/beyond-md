@@ -35,7 +35,7 @@ jobs:
 
       - uses: actions/checkout@v6
         with:
-          ref: master
+          ref: main
 
       - uses: actions/setup-node@v6
         with:
@@ -94,7 +94,7 @@ jobs:
           token: ${{ steps.app-token.outputs.token }}
           commit-message: 'chore: update dependencies'
           branch: chore/update-deps
-          base: master
+          base: main
           add-paths: |
             package.json
             package-lock.json

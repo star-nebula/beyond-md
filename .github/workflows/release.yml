@@ -38,7 +38,7 @@ jobs:
       - name: Checkout trusted automation
         uses: actions/checkout@v6
         with:
-          ref: master
+          ref: main
           fetch-depth: 0
 
       # Older tags may not contain these helpers. Keep the trusted workflow's

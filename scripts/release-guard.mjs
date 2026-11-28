@@ -49,7 +49,7 @@ function trustedCi(run, sha, workflowId, events) {
     run?.head_sha === sha &&
     shaPattern.test(sha) &&
     run.workflow_id === workflowId &&
-    run.head_branch === 'master' &&
+    run.head_branch === 'main' &&
     run.head_repository?.full_name === repository &&
     run.status === 'completed' &&
     run.conclusion === 'success' &&
@@ -68,7 +68,7 @@ async function candidate() {
   const event = JSON.parse(readFileSync(process.env.GITHUB_EVENT_PATH, 'utf8'));
   const run = event.workflow_run;
   if (event.action !== 'completed' || !trustedCi(run, run?.head_sha, run?.workflow_id, ['push'])) {
-    console.log('Skipping unsuccessful CI or CI outside a same-repository master push.');
+    console.log('Skipping unsuccessful CI or CI outside a same-repository main push.');
     return;
   }
   if (!Number.isSafeInteger(run.id) || run.id < 1) throw new Error('Invalid CI run id.');
@@ -80,7 +80,7 @@ async function candidate() {
   const prs = await list(`commits/${run.head_sha}/pulls`);
   const dependencyPrs = prs.filter((pr) => pr.head?.ref === 'chore/update-deps');
   if (dependencyPrs.length === 0) {
-    console.log(`Skipping unrelated master commit ${run.head_sha}: no dependency PR.`);
+    console.log(`Skipping unrelated main commit ${run.head_sha}: no dependency PR.`);
     return;
   }
   for (const pr of dependencyPrs) {
@@ -89,11 +89,9 @@ async function candidate() {
       !pr.merged_at ||
       pr.head.repo?.full_name !== repository ||
       pr.base?.repo?.full_name !== repository ||
-      pr.base.ref !== 'master'
+      pr.base.ref !== 'main'
     ) {
-      throw new Error(
-        `Dependency PR #${pr.number} must be merged from this repository into master.`,
-      );
+      throw new Error(`Dependency PR #${pr.number} must be merged from this repository into main.`);
     }
     if (pr.merge_commit_sha !== run.head_sha)
       throw new Error(
@@ -116,17 +114,17 @@ function synchronizedVersion(sha) {
   return pkg.version;
 }
 
-function masterAncestor(sha) {
-  git('fetch', '--no-tags', 'origin', 'master:refs/remotes/origin/master');
+function mainAncestor(sha) {
+  git('fetch', '--no-tags', 'origin', 'main:refs/remotes/origin/main');
   const result = spawnSync(
     // Git is an explicit developer prerequisite; arguments are passed separately without a shell.
     // eslint-disable-next-line sonarjs/no-os-command-from-path
     'git',
-    ['merge-base', '--is-ancestor', sha, 'refs/remotes/origin/master'],
+    ['merge-base', '--is-ancestor', sha, 'refs/remotes/origin/main'],
     { encoding: 'utf8' },
   );
   if (result.status !== 0)
-    throw new Error(`Release commit ${sha} is not an ancestor of origin/master.`);
+    throw new Error(`Release commit ${sha} is not an ancestor of origin/main.`);
 }
 
 function remoteTag(tag) {
@@ -145,7 +143,7 @@ function tag() {
   const sha = process.env.CANDIDATE_SHA;
   if (!shaPattern.test(sha || '') || git('rev-parse', 'HEAD') !== sha)
     throw new Error('CANDIDATE_SHA must identify the checked-out release commit.');
-  masterAncestor(sha);
+  mainAncestor(sha);
   const version = synchronizedVersion(sha);
   const previous = JSON.parse(git('show', `${sha}^:package.json`)).version;
   if (!versionPattern.test(previous))
@@ -202,7 +200,7 @@ async function verify() {
   // Fetch only this tag, without force: recovery never substitutes a moving branch.
   git('fetch', '--no-tags', 'origin', `refs/tags/${releaseTag}:refs/tags/${releaseTag}`);
   const sha = git('rev-parse', `refs/tags/${releaseTag}^{commit}`);
-  masterAncestor(sha);
+  mainAncestor(sha);
   const version = synchronizedVersion(sha);
   if (releaseTag !== `v${version}`)
     throw new Error(`Release tag ${releaseTag} does not match package version ${version}.`);
@@ -210,7 +208,7 @@ async function verify() {
   const runs = await list(`actions/workflows/ci.yml/runs?head_sha=${sha}`, 'workflow_runs');
   if (!runs.some((run) => trustedCi(run, sha, workflow.id, ['push', 'workflow_dispatch']))) {
     throw new Error(
-      `No successful same-repository CI on master for ${sha}. Wait for CI to pass, then re-run release.yml with release_tag=${releaseTag}.`,
+      `No successful same-repository CI on main for ${sha}. Wait for CI to pass, then re-run release.yml with release_tag=${releaseTag}.`,
     );
   }
   console.log(`Verified ${releaseTag} at ${sha} against trusted CI.`);

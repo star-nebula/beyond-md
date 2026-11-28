@@ -4,7 +4,7 @@ on:
   workflow_run:
     workflows: [CI]
     types: [completed]
-    branches: [master]
+    branches: [main]
 
 jobs:
   prepare:
@@ -20,7 +20,7 @@ jobs:
       - name: Checkout trusted automation
         uses: actions/checkout@v6
         with:
-          ref: master
+          ref: main
 
       - name: Preserve trusted release guard
         run: |
