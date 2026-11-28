@@ -202,21 +202,33 @@ describe('release workflow contracts', () => {
       step(workflow, 'release', 'Verify release tag and trusted CI').env?.RELEASE_TAG,
       '${{ inputs.release_tag || github.ref_name }}',
     );
-    const publish = step(
-      workflow,
-      'release',
-      'Publish npm package and wait for registry visibility',
-    );
-    assert.equal(publish.run, 'node "$RUNNER_TEMP/release-tools/publish-release-npm.mjs"');
-    assert.equal(publish.env?.NODE_AUTH_TOKEN, '${{ secrets.NPM_TOKEN }}');
     const steps = workflow.jobs.release?.steps ?? [];
-    assert.ok(
-      steps.indexOf(step(workflow, 'release', 'Create GitHub Release')) > steps.indexOf(publish),
-    );
+    const names = steps.map((value) => value.name);
+    assert.ok(names.includes('Run tests'));
+    assert.ok(names.includes('Create GitHub Release'));
+    const packIndex = names.indexOf('Pack release tarball');
+    const releaseIndex = names.indexOf('Create GitHub Release');
+    assert.ok(packIndex > names.indexOf('Run tests'), 'tarball must be packed after tests');
+    assert.ok(releaseIndex > packIndex, 'release must be created after tarball packing');
     assert.equal(
-      step(workflow, 'release', 'Create GitHub Release').with?.tag_name,
-      '${{ steps.release-tag.outputs.release_tag }}',
+      step(workflow, 'release', 'Pack release tarball').run,
+      'npm pack --pack-destination "$RUNNER_TEMP"',
     );
+    const release = step(workflow, 'release', 'Create GitHub Release');
+    assert.equal(release.with?.tag_name, '${{ steps.release-tag.outputs.release_tag }}');
+    assert.equal(release.with?.files, '${{ runner.temp }}/beyond-md-*.tgz');
+    for (const value of steps) {
+      assert.ok(!value.run?.includes('npm publish'), `unexpected npm publish in ${value.name}`);
+      assert.ok(
+        !value.run?.includes('NODE_AUTH_TOKEN'),
+        `unexpected NODE_AUTH_TOKEN in ${value.name}`,
+      );
+      assert.equal(
+        value.env?.NODE_AUTH_TOKEN,
+        undefined,
+        `unexpected NODE_AUTH_TOKEN in ${value.name}`,
+      );
+    }
   });
 
   it('preserves the required check and all three CI platforms', () => {

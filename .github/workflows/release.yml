@@ -41,12 +41,12 @@ jobs:
           ref: main
           fetch-depth: 0
 
-      # Older tags may not contain these helpers. Keep the trusted workflow's
+      # Older tags may not contain this helper. Keep the trusted workflow's
       # tools outside the package checkout so recovery works for those tags too.
       - name: Preserve trusted release tools
         run: |
           mkdir -p "$RUNNER_TEMP/release-tools"
-          cp scripts/release-guard.mjs scripts/publish-release-npm.mjs "$RUNNER_TEMP/release-tools/"
+          cp scripts/release-guard.mjs "$RUNNER_TEMP/release-tools/"
 
       - name: Verify release tag and trusted CI
         id: release-tag
@@ -65,7 +65,6 @@ jobs:
         with:
           node-version: '22.23.3'
           package-manager-cache: false
-          registry-url: 'https://registry.npmjs.org'
 
       - name: Install pinned npm
         run: npm install --global npm@12.2.0
@@ -79,13 +78,12 @@ jobs:
       - name: Run tests
         run: npm test
 
-      - name: Publish npm package and wait for registry visibility
-        run: node "$RUNNER_TEMP/release-tools/publish-release-npm.mjs"
-        env:
-          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+      - name: Pack release tarball
+        run: npm pack --pack-destination "$RUNNER_TEMP"
 
       - name: Create GitHub Release
         uses: softprops/action-gh-release@v3
         with:
           generate_release_notes: true
           tag_name: ${{ steps.release-tag.outputs.release_tag }}
+          files: ${{ runner.temp }}/beyond-md-*.tgz
