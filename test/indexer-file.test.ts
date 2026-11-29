@@ -3,6 +3,7 @@ import { mkdirSync, mkdtempSync, rmSync, utimesSync, writeFileSync } from 'node:
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, it, vi } from 'vitest';
+import { waitUntil } from './helpers/wait';
 
 vi.mock('chokidar', () => ({
   watch: vi.fn().mockReturnValue({
@@ -859,7 +860,9 @@ describe('indexVaultSync', () => {
     const chokidar = await import('chokidar');
     const { startWatcher } = await import('./helpers/owned-indexer');
     startWatcher(4);
-    await new Promise((r) => setTimeout(r, 10));
+    await waitUntil(() => (chokidar.watch as ReturnType<typeof vi.fn>).mock.calls.length > 0, {
+      label: 'chokidar.watch called',
+    });
     assert.equal((chokidar.watch as ReturnType<typeof vi.fn>).mock.calls.length, 1);
   });
 
@@ -867,7 +870,9 @@ describe('indexVaultSync', () => {
     const chokidar = await import('chokidar');
     const { startWatcher } = await import('./helpers/owned-indexer');
     startWatcher(4);
-    await new Promise((r) => setTimeout(r, 10));
+    await waitUntil(() => (chokidar.watch as ReturnType<typeof vi.fn>).mock.calls.length > 0, {
+      label: 'chokidar.watch called',
+    });
 
     const lastCall = (chokidar.watch as ReturnType<typeof vi.fn>).mock.calls.at(-1);
     const options = lastCall?.[1] as { ignored?: (filePath: string) => boolean } | undefined;

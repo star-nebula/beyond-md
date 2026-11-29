@@ -5,6 +5,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterAll, afterEach, beforeEach, it, vi, type MockInstance } from 'vitest';
+import { waitUntil } from './helpers/wait';
 const vault = mkdtempSync(path.join(tmpdir(), 'ohs-index-service-'));
 process.env.OBSIDIAN_VAULT_PATH = vault;
 class Watcher extends EventEmitter {
@@ -296,7 +297,9 @@ it('does not let a deferred unlink delete a recreated and freshly indexed note',
   );
   try {
     await recreated;
-    await new Promise((resolve) => setTimeout(resolve, 100));
+    await waitUntil(() => db.getNoteByPath('note.md')?.title === 'Recreated', {
+      label: 'recreated note indexed',
+    });
     assert.equal(db.getNoteByPath('note.md')?.title, 'Recreated');
   } finally {
     if (blocker.inTransaction) blocker.exec('ROLLBACK');

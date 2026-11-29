@@ -3,6 +3,7 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterAll, afterEach, describe, it, vi } from 'vitest';
+import { waitUntil } from './helpers/wait';
 
 // Mock chokidar before importing indexer
 vi.mock('chokidar', () => ({
@@ -53,10 +54,10 @@ describe('watcher error resilience', () => {
     const { startWatcher } = await import('./helpers/owned-indexer');
 
     watcher = startWatcher(512);
-    await new Promise((r) => setTimeout(r, 50));
 
     const chokidar = await import('chokidar');
     const watchMock = chokidar.watch as ReturnType<typeof vi.fn>;
+    await waitUntil(() => watchMock.mock.calls.length > 0, { label: 'chokidar.watch called' });
     // eslint-disable-next-line @typescript-eslint/no-unsafe-assignment
     const watcherInstance = watchMock.mock.results.at(-1)?.value;
     assert.ok(watcherInstance, 'watcher instance should exist');
@@ -72,9 +73,11 @@ describe('watcher error resilience', () => {
       unlinkHandler(path.join(vaultDir, 'nonexistent.md'));
     });
 
-    await new Promise((resolve) => setTimeout(resolve, 20));
     const { deleteNote } = await import('../src/storage/db.js');
     const deleteNoteMock = vi.mocked(deleteNote);
+    await waitUntil(() => deleteNoteMock.mock.calls.length === 1, {
+      label: 'deleteNote called once',
+    });
     assert.equal(deleteNoteMock.mock.calls.length, 1, 'deleteNote should have been called');
     assert.ok(
       warnSpy.mock.calls.some((c) => String(c[0]).includes('[watcher] unlink error')),

@@ -8,6 +8,7 @@ import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 import { afterAll, afterEach, beforeEach, it } from 'vitest';
 import type { IndexRunContext } from '../src/indexing/index-owner.js';
+import { waitUntil } from './helpers/wait';
 
 const vault = mkdtempSync(path.join(tmpdir(), 'ohs-coordinator-'));
 process.env.OBSIDIAN_VAULT_PATH = vault;
@@ -70,7 +71,7 @@ it('hands a live background owner to a foreground caller without awaiting stale 
     });
     return Promise.resolve();
   });
-  await new Promise((resolve) => setTimeout(resolve, 25));
+  await waitUntil(() => stale.signal.aborted, { label: 'stale lease aborted' });
   assert.equal(stale.signal.aborted, true);
   inference.resolve();
   await settled.promise;
@@ -178,7 +179,7 @@ it('waits for cancelled native background work before starting local foreground 
     return Promise.resolve();
   });
   try {
-    await new Promise((resolve) => setTimeout(resolve, 25));
+    await waitUntil(() => run.signal.aborted, { label: 'run aborted after close' });
     assert.equal(run.signal.aborted, true);
     assert.equal(foregroundEntered, false);
   } finally {
@@ -352,9 +353,12 @@ it('counts local queue time toward the deadline and registers its global ticket 
     timedOut = true;
   });
   try {
-    await new Promise((resolve) => setTimeout(resolve, 20));
+    await waitUntil(
+      () => db.getDb().prepare('SELECT count(*) FROM index_waiters').pluck().get() === 1,
+      { label: 'index waiter registered' },
+    );
     assert.equal(db.getDb().prepare('SELECT count(*) FROM index_waiters').pluck().get(), 1);
-    await new Promise((resolve) => setTimeout(resolve, 180));
+    await waitUntil(() => timedOut, { label: 'index waiter timed out' });
     assert.equal(timedOut, true);
     assert.deepEqual(db.getDb().prepare('SELECT * FROM index_waiters').all(), []);
   } finally {

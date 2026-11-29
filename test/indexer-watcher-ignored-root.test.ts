@@ -3,6 +3,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterAll, describe, it, vi } from 'vitest';
+import { waitUntil } from './helpers/wait';
 
 // Mock chokidar so we can capture the `ignored` predicate passed to watch()
 // without spawning a real filesystem watcher.
@@ -37,10 +38,10 @@ describe('watcher ignored() contract', () => {
     storage.openDb();
     const { startWatcher } = await import('./helpers/owned-indexer');
     watcher = startWatcher(512, true);
-    await new Promise((r) => setTimeout(r, 50));
 
     const chokidar = await import('chokidar');
     const watchMock = chokidar.watch as ReturnType<typeof vi.fn>;
+    await waitUntil(() => watchMock.mock.calls.length > 0, { label: 'chokidar.watch called' });
     const lastCall = watchMock.mock.calls.at(-1);
     assert.ok(lastCall, 'watch() should have been called');
 

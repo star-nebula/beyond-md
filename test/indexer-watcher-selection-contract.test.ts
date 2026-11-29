@@ -3,6 +3,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterAll, beforeAll, describe, it, vi } from 'vitest';
+import { waitUntil } from './helpers/wait';
 
 // Capture the `ignored` predicate handed to chokidar without spawning a real
 // watcher. The predicate lives inline in startWatcher(); this is the only way
@@ -89,10 +90,10 @@ beforeAll(async () => {
   storage.openDb();
   const { startWatcher, scanVault } = await import('./helpers/owned-indexer');
   watcher = startWatcher(512, true);
-  await new Promise((r) => setTimeout(r, 50));
 
   const chokidar = await import('chokidar');
   const watchMock = chokidar.watch as ReturnType<typeof vi.fn>;
+  await waitUntil(() => watchMock.mock.calls.length > 0, { label: 'chokidar.watch called' });
   const options = watchMock.mock.calls.at(-1)?.[1] as { ignored: (p: string) => boolean };
   ignored = options.ignored;
 
