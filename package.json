@@ -38,6 +38,7 @@
     "check:inference-install": "node scripts/check-inference-install.mjs",
     "test:ai": "node --test .ai/tests/*.test.mjs .ai/skills/*/scripts/*.test.mjs",
     "test:architecture": "vitest run test/architecture-boundaries.test.ts",
+    "test:audit-waits": "node scripts/audit-test-waits.mjs",
     "verify": "node scripts/verify.mjs",
     "verify:task": "node scripts/verify.mjs --task",
     "verify:ci": "node scripts/verify.mjs --ci",

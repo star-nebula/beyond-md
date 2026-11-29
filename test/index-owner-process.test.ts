@@ -217,10 +217,10 @@ it('a foreground rebuild preempts a paused background computation and stale work
   assert.notEqual(owner().token, oldToken);
   held.splice(0).forEach((reply) => reply());
   if (process.platform !== 'win32') worker.child.kill('SIGCONT');
-  await delay(750);
-  const body = inspect((db) =>
-    db.prepare("SELECT content FROM notes WHERE path='blocked.md'").pluck().get(),
-  );
+  const readBody = () =>
+    inspect((db) => db.prepare("SELECT content FROM notes WHERE path='blocked.md'").pluck().get());
+  await waitUntil(() => readBody() === 'Current replacement content');
+  const body = readBody();
   assert.equal(body, 'Current replacement content');
   assert.equal(statSync(path.join(vault, '.bmd.db')).ino, inode);
   assert.equal(
