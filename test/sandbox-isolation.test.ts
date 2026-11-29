@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -46,6 +46,45 @@ function stateFileForPid(pid: number): string | undefined {
     }
   }
   return undefined;
+}
+
+/**
+ * Where a path actually points, for comparing two spellings of one directory.
+ *
+ * The assertion below asks "is this vault inside the OS temp directory". Comparing
+ * `path.resolve(...)` strings answers a different question - how the path was written - and one
+ * directory has several spellings: macOS reports `/var/folders/...` whose realpath is
+ * `/private/var/folders/...`, and Windows hands back 8.3 short names (`STARS~1`) and either case
+ * for the same folder. That is why it failed on the macos and windows jobs while ubuntu stayed
+ * green. So realpath both sides with the native variant, fold case on win32, and fall back to the
+ * resolved path - flagged in the message - when realpath cannot answer, which is normal for a
+ * sandbox root the child already removed on exit.
+ */
+function realLocation(target: string): { path: string; exact: boolean } {
+  try {
+    return { path: realpathSync.native(target), exact: true };
+  } catch {
+    return { path: path.resolve(target), exact: false };
+  }
+}
+
+/** Is `target` inside the OS temp directory, judged by real location rather than spelling. */
+function tempDirReport(target: string): { inside: boolean; detail: string } {
+  const fold = (value: string): string =>
+    process.platform === 'win32' ? value.toLowerCase() : value;
+  const root = realLocation(os.tmpdir());
+  const actual = realLocation(target);
+  const rootWithSep = fold(root.path.endsWith(path.sep) ? root.path : root.path + path.sep);
+  const inside = fold(actual.path) === fold(root.path) || fold(actual.path).startsWith(rootWithSep);
+  const inexact = [root.exact ? '' : 'temp root', actual.exact ? '' : 'target'].filter(
+    (entry) => entry !== '',
+  );
+  const caveat =
+    inexact.length === 0
+      ? ''
+      : ` (realpath unavailable for the ${inexact.join(' and ')}; compared resolved)`;
+  const detail = `${actual.path} vs temp root ${root.path}${caveat}`;
+  return { inside, detail };
 }
 
 const parentVault = sandboxDir('isolation-parent-');
@@ -159,9 +198,13 @@ describe('per-process sandbox isolation', () => {
   });
 
   it('places both vaults under the system temp directory', () => {
-    const tmp = path.resolve(os.tmpdir()) + path.sep;
-    assert.ok(path.resolve(parent.vault).startsWith(tmp), parent.vault);
-    assert.ok(path.resolve(child.vault).startsWith(tmp), child.vault);
+    for (const [label, vault] of [
+      ['parent', parent.vault],
+      ['child', child.vault],
+    ] as const) {
+      const report = tempDirReport(vault);
+      assert.ok(report.inside, `${label} vault escaped the temp directory: ${report.detail}`);
+    }
   });
 
   it('never lets one process read the other vault', () => {
