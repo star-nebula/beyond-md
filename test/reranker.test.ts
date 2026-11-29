@@ -1,9 +1,15 @@
 import assert from 'node:assert/strict';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { rmSync } from 'node:fs';
+import { afterAll, afterEach, describe, expect, it, vi } from 'vitest';
+import { sandboxDir } from './helpers/sandbox.js';
 
 // Set vault path before any imports that read config
-process.env.OBSIDIAN_VAULT_PATH = '/tmp/ohs-reranker-test';
+const rerankerVault = sandboxDir('reranker-');
+process.env.OBSIDIAN_VAULT_PATH = rerankerVault;
 delete process.env.RERANKER_MODEL;
+afterAll(() =>
+  rmSync(rerankerVault, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }),
+);
 
 vi.mock('@huggingface/transformers', () => ({
   env: { cacheDir: '', logLevel: 30 },

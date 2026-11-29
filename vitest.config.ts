@@ -2,15 +2,13 @@ import { defineConfig } from 'vitest/config';
 
 export default defineConfig({
   test: {
-    env: {
-      VAULT_PATH: '/tmp/test-vault',
-    },
     maxWorkers: 1,
     testTimeout: 30_000,
     isolate: false,
     // Runs before every test file: clears the module registry the files share under
     // `isolate: false`, so none of them inherits another file's vault binding.
     setupFiles: ['./test/setup-vault-environment.ts', './test/setup-module-isolation.ts'],
+    globalSetup: ['./test/global-sandbox-teardown.ts'],
     include: ['test/**/*.test.ts'],
     // integration.test.ts needs a real embedder; indexer-watcher-live-e2e.test.ts
     // runs a real (unmocked) chokidar watcher whose shared module state would

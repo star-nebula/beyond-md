@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { beforeAll, describe, it } from 'vitest';
+import { requireCachedModel } from './helpers/model-cache.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const FIXTURE_VAULT = path.join(__dirname, 'fixtures/vault');
@@ -9,18 +10,25 @@ const FIXTURE_VAULT = path.join(__dirname, 'fixtures/vault');
 process.env.OBSIDIAN_VAULT_PATH = FIXTURE_VAULT;
 
 const { openDb, initVecTable } = await import('./helpers/owned-storage.js');
-const { getEmbeddingDim, getContextLength } = await import('../src/inference/embedder.js');
+const { LOCAL_MODEL, getEmbeddingDim, getContextLength } =
+  await import('../src/inference/embedder.js');
 const { indexVaultSync } = await import('./helpers/owned-indexer.js');
 const { search } = await import('../src/search/searcher.js');
 
+// Real embeddings only: the shared cache is read-only and tests never download.
+// Missing cache skips the suite (or fails with BMD_REQUIRE_MODEL=1), never zeros.
+const cachedEmbedder = requireCachedModel(LOCAL_MODEL);
+const suite = cachedEmbedder === null ? describe.skip : describe;
+
 beforeAll(async () => {
+  if (cachedEmbedder === null) return;
   openDb();
   const [, embeddingDim] = await Promise.all([getContextLength(), getEmbeddingDim()]);
   initVecTable(embeddingDim);
   await indexVaultSync();
 }, 120_000);
 
-describe('search', () => {
+suite('search', () => {
   it('exact match ranks first', async () => {
     const results = await search('zettelkasten');
     assert.ok(results.length > 0);
@@ -70,7 +78,7 @@ describe('search', () => {
   });
 });
 
-describe('snippet fallback', () => {
+suite('snippet fallback', () => {
   it('title mode results have non-empty snippets via fallback', async () => {
     const results = await search('zettelkasten', { mode: 'title', limit: 5 });
     assert.ok(results.length > 0);
@@ -94,7 +102,7 @@ describe('snippet fallback', () => {
   });
 });
 
-describe('tag filtering', () => {
+suite('tag filtering', () => {
   it('include single tag: only matching notes returned', async () => {
     const results = await search('notes', { tag: 'pkm', limit: 20 });
     assert.ok(results.length > 0);
@@ -116,7 +124,7 @@ describe('tag filtering', () => {
   });
 });
 
-describe('scope filtering', () => {
+suite('scope filtering', () => {
   it('array scope OR: results from multiple folders', async () => {
     const results = await search('notes', {
       scope: ['notes/pkm/', 'notes/dev/'],
@@ -140,7 +148,7 @@ describe('scope filtering', () => {
   });
 });
 
-describe('related mode', () => {
+suite('related mode', () => {
   it('source note (depth 0) has score 1.0', async () => {
     const results = await search('notes/pkm/second-brain.md', {
       related: true,
@@ -205,7 +213,7 @@ describe('related mode', () => {
   });
 });
 
-describe('notePath option', () => {
+suite('notePath option', () => {
   it('notePath forces path-based lookup for non-path input', async () => {
     // 'zettelkasten' alone would be treated as text search, but with notePath it does similarity
     const textResults = await search('zettelkasten', { limit: 5 });
