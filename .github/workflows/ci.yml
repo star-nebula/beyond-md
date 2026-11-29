@@ -49,6 +49,11 @@ jobs:
   quality:
     # Quantized ONNX output varies by CPU architecture; keep the reference on ARM64.
     runs-on: macos-26
+    env:
+      # Model artifacts stay inside the runner's temp dir instead of the developer default
+      # ~/.cache/bmd-models: src/content/extractors/media.ts:96 already honours this
+      # variable, so CI needs no product change.
+      BMD_ASR_MODEL_DIR: ${{ runner.temp }}/bmd-models/sense-voice
     steps:
       - uses: actions/checkout@v6
       - uses: actions/setup-node@v6
@@ -69,6 +74,64 @@ jobs:
       - name: Prepare E5 model files
         shell: bash
         run: bash .github/scripts/prepare-e5.sh
+      # eval:quality indexes the prepared corpus, which contains one .ogg and two .mp4
+      # sources. Media transcription needs ffprobe + ffmpeg on PATH (src/content/extractors/
+      # media.ts:19-36) and the SenseVoice ASR model under BMD_ASR_MODEL_DIR
+      # (media.ts:96-125). Neither is preinstalled on the macos-26 image, so both are
+      # provisioned here instead of skipping the media sources: the ranking floors were
+      # measured with them indexed (see eval/quality.ts), and dropping them would change
+      # what the floors mean. Every step below fails the job on error: no
+      # continue-on-error, no `|| true`.
+      - name: Install ffmpeg (provides ffprobe for media transcription)
+        timeout-minutes: 20
+        env:
+          HOMEBREW_NO_AUTO_UPDATE: '1'
+          HOMEBREW_NO_INSTALL_CLEANUP: '1'
+        run: |
+          brew install ffmpeg
+          command -v ffprobe >/dev/null
+          command -v ffmpeg >/dev/null
+          ffprobe -version | head -1
+          ffmpeg -version | head -1
+      - name: Restore SenseVoice ASR model
+        uses: actions/cache@v5
+        with:
+          path: ${{ runner.temp }}/bmd-models/sense-voice
+          key: sensevoice-int8-2024-07-17-${{ runner.os }}-v1
+      - name: Download SenseVoice ASR model
+        shell: bash
+        timeout-minutes: 10
+        run: |
+          set -euo pipefail
+          dir="${BMD_ASR_MODEL_DIR:?BMD_ASR_MODEL_DIR must be set by the job env}"
+          if [[ -s "$dir/model.int8.onnx" && -s "$dir/tokens.txt" ]]; then
+            echo "SenseVoice model restored from cache: $dir"
+            ls -l "$dir"
+            exit 0
+          fi
+          version="sherpa-onnx-sense-voice-zh-en-ja-ko-yue-int8-2024-07-17"
+          url="https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/$version.tar.bz2"
+          expected_sha256="7d1efa2138a65b0b488df37f8b89e3d91a60676e416f515b952358d83dfd347e"
+          tmp="$(mktemp -d)"
+          trap 'rm -rf "$tmp"' EXIT
+          curl --fail --location --silent --show-error --retry 3 --retry-all-errors \
+            --connect-timeout 30 --max-time 480 --output "$tmp/model.tar.bz2" "$url"
+          actual_sha256="$(shasum -a 256 "$tmp/model.tar.bz2" | cut -d' ' -f1)"
+          if [[ "$actual_sha256" != "$expected_sha256" ]]; then
+            echo "sha256 mismatch for $version.tar.bz2" >&2
+            echo "  expected: $expected_sha256" >&2
+            echo "  actual:   $actual_sha256" >&2
+            echo "  bytes:    $(wc -c < "$tmp/model.tar.bz2")" >&2
+            exit 1
+          fi
+          mkdir -p "$dir"
+          stage="$tmp/stage"
+          mkdir -p "$stage"
+          # k2-fsa tarballs keep one top-level directory; strip it so the two files
+          # land at the archive root, then copy just what media.ts asserts on.
+          tar -xjf "$tmp/model.tar.bz2" -C "$stage" --strip-components=1
+          cp "$stage/model.int8.onnx" "$stage/tokens.txt" "$dir/"
+          ls -l "$dir"
       - run: npm run verify:quality
       - uses: actions/upload-artifact@v6
         if: always()
