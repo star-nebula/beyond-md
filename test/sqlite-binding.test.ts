@@ -1,18 +1,18 @@
 import assert from 'node:assert/strict';
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { rmSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { afterEach, beforeEach, it } from 'vitest';
 import {
   withSqliteNativeBinding,
   type SqliteBindingOptions,
 } from '../src/runtime/sqlite-binding.js';
+import { sandboxDir } from './helpers/sandbox.js';
 
 let root: string;
 let localBinding: string;
 
 beforeEach(() => {
-  root = mkdtempSync(path.join(tmpdir(), 'ohs-sqlite-binding-'));
+  root = sandboxDir('ohs-sqlite-binding-');
   localBinding = path.join(root, 're\u0301pare binding.node');
 });
 

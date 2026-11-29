@@ -20,16 +20,15 @@ import { createHash } from 'node:crypto';
 import {
   existsSync,
   mkdirSync,
-  mkdtempSync,
   readFileSync,
   rmSync,
   statSync,
   unlinkSync,
   writeFileSync,
 } from 'node:fs';
-import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterAll, beforeAll, beforeEach, describe, it, vi } from 'vitest';
+import { sandboxDir } from './helpers/sandbox.js';
 
 vi.mock('chokidar', () => ({
   watch: vi.fn().mockReturnValue({
@@ -39,7 +38,7 @@ vi.mock('chokidar', () => ({
   }),
 }));
 
-const vaultDir = mkdtempSync(path.join(tmpdir(), 'ohs-ignore-contract-'));
+const vaultDir = sandboxDir('ohs-ignore-contract-');
 process.env.OBSIDIAN_VAULT_PATH = vaultDir;
 process.env.OBSIDIAN_RESPECT_GITIGNORE = 'false';
 delete process.env.OBSIDIAN_IGNORE_PATTERNS;
@@ -593,7 +592,7 @@ const GITIGNORE_CASES: GitignoreCase[] = [
 ];
 
 describe('C5 – .gitignore rules and directories', () => {
-  const gitignoreVault = mkdtempSync(path.join(tmpdir(), 'ohs-ignore-contract-gi-'));
+  const gitignoreVault = sandboxDir('ohs-ignore-contract-gi-');
 
   afterAll(() => rmSync(gitignoreVault, { recursive: true, force: true }));
 

@@ -1,11 +1,11 @@
 import assert from 'node:assert/strict';
 import { EventEmitter } from 'node:events';
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { afterAll, afterEach, beforeEach, it, vi } from 'vitest';
+import { sandboxDir } from './helpers/sandbox.js';
 
-const vault = mkdtempSync(path.join(tmpdir(), 'ohs-chunk-indexing-'));
+const vault = sandboxDir('ohs-chunk-indexing-');
 process.env.OBSIDIAN_VAULT_PATH = vault;
 class Watcher extends EventEmitter {
   add() {}

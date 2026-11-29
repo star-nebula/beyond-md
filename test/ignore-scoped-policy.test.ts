@@ -1,17 +1,9 @@
 import assert from 'node:assert/strict';
-import {
-  mkdirSync,
-  mkdtempSync,
-  readdirSync,
-  readFileSync,
-  rmSync,
-  symlinkSync,
-  writeFileSync,
-} from 'node:fs';
-import { tmpdir } from 'node:os';
+import { mkdirSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, it, vi } from 'vitest';
 import { createGitFixture } from './helpers/git-fixture.js';
+import { sandboxDir } from './helpers/sandbox.js';
 
 vi.mock('node:fs', async (importOriginal) => {
   const fs = await importOriginal<typeof import('node:fs')>();
@@ -89,7 +81,7 @@ function compareSelected(paths: readonly string[]): void {
 }
 
 beforeEach(() => {
-  vaultDir = mkdtempSync(path.join(tmpdir(), 'ohs-scoped-ignore-'));
+  vaultDir = sandboxDir('ohs-scoped-ignore-');
   process.env.OBSIDIAN_VAULT_PATH = vaultDir;
   process.env.OBSIDIAN_RESPECT_GITIGNORE = 'true';
   process.env.OBSIDIAN_IGNORE_PATTERNS = '';
