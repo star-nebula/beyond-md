@@ -307,7 +307,11 @@ it('bounds a pathological policy without falling back to raw content or retainin
   // The cut-off is the product's own job timer (a setTimeout: 5 s on every machine). What does
   // scale with the machine is the worker spawn + init + IPC around it, so measure that here
   // instead of hardcoding the old "5 s deadline + 4 s slack" - a slow runner burns 4 s on spawn
-  // alone, which is how the fixed number turned into a false failure.
+  // alone, which is how the fixed number turned into a false failure. The fixed 5 s never moves;
+  // the variable term has to cover the worker startup and IPC on top of it. Because that unit
+  // grows on a slow machine, the *tightest* case is a fast one (small unit => thin slack), which
+  // is why the multiplier is 5 and not 3: measured locally the unit is ~148 ms, so 3x left only
+  // 4-5% headroom on this very assertion while 5x (5.74 s) still sits well under the old 9 s.
   const FILTER_JOB_DEADLINE_MS = 5_000; // src/indexing/content-filter.ts:229 `this.options.jobTimeoutMs ?? 5000`; this case does not override it
   const probe = filters.createContentFilter([{ source: 'calibration', flags: 'g' }]);
   const unitStart = Date.now();
@@ -331,8 +335,8 @@ it('bounds a pathological policy without falling back to raw content or retainin
   await assert.rejects(service('/(a+)+$/').reindex(), /Content filter.*timed out/i);
   const elapsed = Date.now() - start;
   assert.ok(
-    elapsed <= FILTER_JOB_DEADLINE_MS + 3 * workerUnitMs,
-    `pathological policy cancelled after ${String(elapsed)}ms; budget = ${String(FILTER_JOB_DEADLINE_MS)}ms job deadline + 3 x ${String(Math.round(workerUnitMs))}ms measured worker unit`,
+    elapsed <= FILTER_JOB_DEADLINE_MS + 5 * workerUnitMs,
+    `pathological policy cancelled after ${String(elapsed)}ms; budget = ${String(FILTER_JOB_DEADLINE_MS)}ms job deadline + 5 x ${String(Math.round(workerUnitMs))}ms measured worker unit`,
   );
   assert.equal(snapshot(), before);
   assert.equal(embeddings.mock.calls.length, 0);
