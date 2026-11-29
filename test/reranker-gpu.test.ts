@@ -1,10 +1,10 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, it, vi } from 'vitest';
 import { enableModelDownloadProgress } from '../src/inference/model-download-progress.js';
 import { RerankerGpu } from '../src/inference/reranker-gpu.js';
+import { sandboxDir } from './helpers/sandbox.js';
 
 const workerUrl = new URL('./fixtures/reranker-worker.ts', import.meta.url);
 
@@ -51,7 +51,7 @@ const expectedProbeFailure = new Map<string, RegExp>([
 
 let directory: string;
 beforeEach(() => {
-  directory = fs.mkdtempSync(path.join(os.tmpdir(), 'ohs-worker-lifetime-'));
+  directory = sandboxDir('ohs-worker-lifetime-');
   vi.stubEnv('OHS_FIXTURE_PID_FILE', path.join(directory, 'pid'));
 });
 afterEach(() => {

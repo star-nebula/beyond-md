@@ -5,14 +5,13 @@
  * test/serve-cli.test.ts against the compiled CLI.
  */
 import assert from 'node:assert/strict';
-import { mkdtempSync, rmSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import path from 'node:path';
+import { rmSync } from 'node:fs';
 import { afterEach, describe, it, vi } from 'vitest';
+import { sandboxDir } from './helpers/sandbox.js';
 
 const roots: string[] = [];
 function stateDir(): string {
-  const dir = mkdtempSync(path.join(tmpdir(), 'bmd-serve-unit-'));
+  const dir = sandboxDir('bmd-serve-unit-');
   roots.push(dir);
   return dir;
 }

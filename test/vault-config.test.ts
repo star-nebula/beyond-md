@@ -1,16 +1,7 @@
 /* eslint-disable sonarjs/no-clear-text-protocols -- Synthetic .invalid fixture URLs are never fetched. */
 import Database from 'better-sqlite3';
 import assert from 'node:assert/strict';
-import {
-  existsSync,
-  mkdirSync,
-  mkdtempSync,
-  readFileSync,
-  rmSync,
-  symlinkSync,
-  writeFileSync,
-} from 'node:fs';
-import { tmpdir } from 'node:os';
+import { existsSync, mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, it, vi } from 'vitest';
 import { config } from '../src/runtime/config.js';
@@ -22,6 +13,7 @@ import {
   openDb,
   saveConfigMeta,
 } from './helpers/owned-storage.js';
+import { sandboxDir } from './helpers/sandbox.js';
 
 const dbName = '.bmd.db';
 let root: string;
@@ -68,7 +60,7 @@ function bootstrapA(): void {
 }
 
 beforeEach(() => {
-  root = mkdtempSync(path.join(tmpdir(), 'ohs-vault-config-'));
+  root = sandboxDir('ohs-vault-config-');
   a = path.join(root, 'A');
   b = path.join(root, 'B');
   mkdirSync(a);

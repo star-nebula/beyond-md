@@ -1,12 +1,12 @@
 // Bounded, reproducible properties. fast-check reports seed/path for every failure;
 // set FC_SEED and FC_PATH to replay a shrunk case with the focused test name.
 import fc from 'fast-check';
-import { mkdtempSync, readdirSync, renameSync, rmSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { readdirSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { afterAll, expect, it, vi } from 'vitest';
+import { sandboxDir } from './helpers/sandbox.js';
 
-const vault = mkdtempSync(path.join(tmpdir(), 'ohs-properties-'));
+const vault = sandboxDir('ohs-properties-');
 process.env.OBSIDIAN_VAULT_PATH = vault;
 const db = await import('./helpers/owned-storage.js');
 const embedder = await import('../src/inference/embedder.js');

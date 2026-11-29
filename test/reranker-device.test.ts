@@ -1,14 +1,13 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import os from 'node:os';
-import path from 'node:path';
 import { afterEach, beforeEach, describe, it, vi } from 'vitest';
 import { RerankerDevice } from '../src/inference/reranker-device.js';
 import { DEFAULT_RERANKER_MODEL } from '../src/runtime/config.js';
+import { sandboxDir } from './helpers/sandbox.js';
 
 let directory: string;
 beforeEach(() => {
-  directory = fs.mkdtempSync(path.join(os.tmpdir(), 'ohs-device-route-'));
+  directory = sandboxDir('ohs-device-route-');
   vi.stubEnv('XDG_CACHE_HOME', directory);
 });
 afterEach(() => {

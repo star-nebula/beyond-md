@@ -3,6 +3,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, it, vi } from 'vitest';
+import { sandboxDir } from './helpers/sandbox.js';
 
 const transformers = vi.hoisted(() => ({
   env: { cacheDir: '', logLevel: 30 },
@@ -24,7 +25,7 @@ const stderrTTY = process.stderr.isTTY;
 const stdoutTTY = process.stdout.isTTY;
 beforeEach(() => {
   vi.resetModules();
-  directory = fs.mkdtempSync(path.join(os.tmpdir(), 'ohs-download-progress-'));
+  directory = sandboxDir('ohs-download-progress-');
   vi.spyOn(os, 'homedir').mockReturnValue(directory);
   transformers.tokenizer.mockResolvedValue(() => ({}));
   transformers.model.mockReset();
