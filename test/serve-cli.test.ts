@@ -11,11 +11,13 @@
  */
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { rmSync } from 'node:fs';
+import { readdirSync, readFileSync, rmSync, statSync } from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterAll, beforeAll, describe, it, vi } from 'vitest';
 import { sandboxDir } from './helpers/sandbox.js';
+import { describeMs, measureUnit } from './helpers/time-budget.js';
 
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const CLI = path.join(ROOT, 'dist/src/cli.js');
@@ -131,6 +133,49 @@ function serveStatus(): { running: boolean; pid?: number } {
   }
 }
 
+/**
+ * Why the service is not up, in one message.
+ *
+ * Four assertions downstream of a cold query all mean "the service never came up" (the query
+ * leaving a service running, the freshness case, the idle warm-up, the restart), and on CI they
+ * reported only `false !== true` - which says nothing about whether the spawn died, never wrote
+ * its record, or lost the pipe race. The service is spawned with stdio ignored
+ * (`src/runtime/serve-state.ts` startDetachedServe), so there is no log to tail; what it leaves
+ * behind is its registration record in the OS temp directory. Dump that record plus the raw
+ * `serve --status` output, and keep the assertion's strength unchanged.
+ */
+function serveDiagnostics(): string {
+  const lines: string[] = [];
+  const raw = spawnSync(process.execPath, [CLI, 'serve', '--status'], {
+    env: env(),
+    encoding: 'utf-8',
+    cwd: ROOT,
+    timeout: 20_000,
+  });
+  lines.push(`serve --status: exit ${String(raw.status)}`);
+  lines.push(`  stdout: ${(raw.stdout ?? '').trim() || '(empty)'}`);
+  lines.push(`  stderr: ${(raw.stderr ?? '').trim().slice(-2000) || '(empty)'}`);
+
+  const dir = path.join(os.tmpdir(), 'bmd-serve');
+  let names: string[];
+  try {
+    names = readdirSync(dir);
+  } catch {
+    names = [];
+  }
+  lines.push(`state dir ${dir}: ${names.length === 0 ? '(missing or empty)' : names.join(', ')}`);
+  for (const name of names.filter((entry) => entry.endsWith('.json'))) {
+    const file = path.join(dir, name);
+    try {
+      const mtime = statSync(file).mtime.toISOString();
+      lines.push(`  ${name} @ ${mtime}: ${readFileSync(file, 'utf8').trim().slice(0, 600)}`);
+    } catch {
+      lines.push(`  ${name}: unreadable`);
+    }
+  }
+  return lines.join('\n');
+}
+
 /** Stop the service and wait until its process is actually gone. */
 async function stopAndWait(): Promise<void> {
   const status = serveStatus();
@@ -152,6 +197,38 @@ function sleep(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
+/**
+ * Time budgets here are relative to this machine, never absolute milliseconds.
+ *
+ * `SPAWN_UNIT_MS` is the median wall time of `node dist/src/cli.js --version`: one process spawn
+ * plus the CLI module graph, which is exactly the part of a cold start that scales with machine
+ * speed. Measure it here, and a slower runner moves the budget with it.
+ *
+ * Why 80 units and not 20 or 100 - the ratio (cold start / spawn unit) is what is stable, so the
+ * budget is picked from measured ratios, not from a millisecond number:
+ *
+ *   this machine (2026-11-29, 6 cold starts):   13-15 units (1650-1850 ms)
+ *   ubuntu CI runners (4023-4693 ms):           ~32-37 units
+ *   macos CI runners (5373/6983/5380 ms):       ~43-56 units
+ *
+ * (Runner units divide CI wall time by this machine's 126 ms spawn unit - an estimate until CI
+ * measures its own; see the follow-up below.) 80 units is ~10 s here: it clears the slowest
+ * observed runner (mac at 7.0 s, 56 units) with 1.4x headroom, and a ten-fold regression in our
+ * own startup work lands at 130-150 units, so it still fails. 50 - the first value - would have
+ * failed that mac runner on its own clock, which is the same false red this change removes.
+ * 100 would leave only 30-50 units between the budget and a real regression, and a genuinely
+ * regressed build on fast hardware could pass.
+ *
+ * Follow-up (env-c1, tracked in the task card): the runner unit figures are estimates. Once CI is
+ * green, measure the spawn unit on the runner itself and backfill the real ratio; if the worst
+ * case lands above ~64 units, raise this to 96 rather than leaving the assertion near its edge.
+ */
+const SPAWN_UNIT_MS = measureUnit(() => runCli(['--version']).ms);
+const COLD_START_MAX_UNITS = 80;
+const WARM_FALLBACK_MAX_UNITS = 6;
+/** Cold start measured by the case below, so "warm is faster than a cold process" can be a ratio. */
+let coldStartMs = 0;
+
 describe('local query service', () => {
   it('starts itself on the first query and answers within the cold-start budget', async () => {
     await stopAndWait();
@@ -161,19 +238,35 @@ describe('local query service', () => {
     assert.equal(cold.status, 0, cold.stderr);
     const coldResults = JSON.parse(cold.stdout) as Array<{ path: string }>;
     assert.equal(coldResults[0]?.path, 'Rules/规则台账.md');
-    assert.ok(cold.ms < 4_000, `cold start took ${String(Math.round(cold.ms))}ms`);
+    coldStartMs = cold.ms;
+    assert.ok(
+      cold.ms <= COLD_START_MAX_UNITS * SPAWN_UNIT_MS,
+      `cold start ${describeMs(cold.ms, SPAWN_UNIT_MS)} exceeds ${String(COLD_START_MAX_UNITS)} spawn units (${String(Math.round(COLD_START_MAX_UNITS * SPAWN_UNIT_MS))}ms)`,
+    );
 
     const status = serveStatus();
-    assert.equal(status.running, true, 'the query left a service running');
+    assert.equal(status.running, true, `the query left a service running\n${serveDiagnostics()}`);
   });
 
   it('answers warm queries from the service, faster than a cold process', () => {
-    assert.equal(serveStatus().running, true);
+    assert.equal(
+      serveStatus().running,
+      true,
+      `no service to answer the warm query\n${serveDiagnostics()}`,
+    );
     const warm = runCli(['规则台账', '--json']);
     assert.equal(warm.status, 0, warm.stderr);
     const warmResults = JSON.parse(warm.stdout) as Array<{ path: string }>;
     assert.equal(warmResults[0]?.path, 'Rules/规则台账.md');
-    assert.ok(warm.ms < 2_000, `warm served query took ${String(Math.round(warm.ms))}ms`);
+    // The word that matters in this case's name is "faster": a warm query has to beat a cold
+    // process by a wide margin on any machine, so the bound is a ratio to the cold start
+    // measured above rather than a millisecond number. Run alone, fall back to spawn units.
+    const warmBudgetMs =
+      coldStartMs > 0 ? coldStartMs * 0.5 : WARM_FALLBACK_MAX_UNITS * SPAWN_UNIT_MS;
+    assert.ok(
+      warm.ms <= warmBudgetMs,
+      `warm served query ${describeMs(warm.ms, SPAWN_UNIT_MS)} must stay under ${String(Math.round(warmBudgetMs))}ms (cold start ${String(Math.round(coldStartMs))}ms; ${String(WARM_FALLBACK_MAX_UNITS)} spawn units when this case runs alone)`,
+    );
   });
 
   it('falls back to the in-process pipeline when the service is disabled', () => {
@@ -230,7 +323,11 @@ describe('local query service', () => {
   });
 
   it('sees notes indexed after it started', async () => {
-    assert.equal(serveStatus().running, true);
+    assert.equal(
+      serveStatus().running,
+      true,
+      `no live service to see the new note\n${serveDiagnostics()}`,
+    );
     // Index a new note the way the suite seeds its fixtures (a reindex would run
     // the real 384-dim model against this suite's 4-dim index).
     vi.stubEnv('OBSIDIAN_VAULT_PATH', FIXTURE_VAULT);
@@ -275,7 +372,11 @@ describe('local query service', () => {
     await stopAndWait();
     const warmUp = runCli(['规则台账', '--json']);
     assert.equal(warmUp.status, 0, warmUp.stderr);
-    assert.equal(serveStatus().running, true);
+    assert.equal(
+      serveStatus().running,
+      true,
+      `the warm-up query left no service running\n${serveDiagnostics()}`,
+    );
 
     // Load-induced window race in the test, not a product defect: reading the pid
     // spawns another CLI process (hundreds of ms alone, seconds while 1.8k cases
@@ -293,7 +394,11 @@ describe('local query service', () => {
 
     const again = runCli(['规则台账', '--json'], { BMD_SERVE_IDLE_SECONDS: '30' });
     assert.equal(again.status, 0, again.stderr);
-    assert.equal(serveStatus().running, true, 'the next query restarts the service');
+    assert.equal(
+      serveStatus().running,
+      true,
+      `the next query did not restart the service\n${serveDiagnostics()}`,
+    );
   });
   // Keep the timeout generous: spawning two Node processes per step is slow on Windows.
 }, 60_000);
