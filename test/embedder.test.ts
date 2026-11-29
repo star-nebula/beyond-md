@@ -1,11 +1,10 @@
 import assert from 'node:assert/strict';
-import { mkdtempSync, rmSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import path from 'node:path';
+import { rmSync } from 'node:fs';
 import { afterAll, afterEach, beforeEach, describe, it, vi } from 'vitest';
 import { createChunkBoundaryIndex, estimateTokens, type Chunk } from '../src/content/chunker.js';
 import * as tokenCounter from '../src/content/token-counter.js';
 import { embedChunksWithRecovery } from '../src/indexing/chunk-embedding.js';
+import { sandboxDir } from './helpers/sandbox.js';
 
 const huggingFaceMocks = vi.hoisted(() => ({ pipeline: vi.fn() }));
 vi.mock('@huggingface/transformers', () => ({
@@ -13,7 +12,7 @@ vi.mock('@huggingface/transformers', () => ({
   pipeline: huggingFaceMocks.pipeline,
 }));
 
-const vaultDir = mkdtempSync(path.join(tmpdir(), 'ohs-embedder-test-'));
+const vaultDir = sandboxDir('ohs-embedder-test-');
 process.env.OBSIDIAN_VAULT_PATH = vaultDir;
 // Force API mode so we can mock fetch without loading the local model
 process.env.OPENAI_API_KEY = 'test-key';

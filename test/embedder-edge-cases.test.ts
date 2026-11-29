@@ -1,10 +1,9 @@
 import assert from 'node:assert/strict';
-import { mkdtempSync, rmSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import path from 'node:path';
+import { rmSync } from 'node:fs';
 import { afterAll, afterEach, beforeEach, describe, it, vi } from 'vitest';
+import { sandboxDir } from './helpers/sandbox.js';
 
-const vaultDir = mkdtempSync(path.join(tmpdir(), 'ohs-embedder-edge-'));
+const vaultDir = sandboxDir('ohs-embedder-edge-');
 process.env.OBSIDIAN_VAULT_PATH = vaultDir;
 process.env.OPENAI_API_KEY = 'test-key';
 process.env.OPENAI_BASE_URL = 'https://api.test/v1';

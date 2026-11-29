@@ -1,15 +1,15 @@
 import Database from 'better-sqlite3';
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
-import { tmpdir } from 'node:os';
 import path from 'node:path';
 import * as sqliteVec from 'sqlite-vec';
 import { it, vi } from 'vitest';
+import { sandboxDir } from './helpers/sandbox.js';
 
 it('the public CLI binds the first vector after empty.md and preserves it against another model', async () => {
-  const vault = mkdtempSync(path.join(tmpdir(), 'ohs-cli-vector-model-'));
+  const vault = sandboxDir('ohs-cli-vector-model-');
   const source = 'An orchard requires care throughout the growing season.';
   writeFileSync(path.join(vault, 'empty.md'), '');
   writeFileSync(path.join(vault, 'a.md'), source);
