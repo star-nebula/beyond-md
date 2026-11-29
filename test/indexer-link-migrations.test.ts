@@ -1,10 +1,10 @@
 import assert from 'node:assert/strict';
-import { mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { readdirSync, rmSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { afterAll, afterEach, beforeEach, describe, it, vi } from 'vitest';
+import { sandboxDir } from './helpers/sandbox.js';
 
-const vaultDir = mkdtempSync(path.join(tmpdir(), 'ohs-link-migrations-'));
+const vaultDir = sandboxDir('ohs-link-migrations-');
 process.env.OBSIDIAN_VAULT_PATH = vaultDir;
 
 const { closeDb, getDb, initVecTable, openDb } = await import('./helpers/owned-storage.js');

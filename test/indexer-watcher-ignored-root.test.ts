@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { afterAll, describe, it, vi } from 'vitest';
+import { sandboxDir } from './helpers/sandbox.js';
 import { waitUntil } from './helpers/wait';
 
 // Mock chokidar so we can capture the `ignored` predicate passed to watch()
@@ -15,7 +15,7 @@ vi.mock('chokidar', () => ({
   }),
 }));
 
-const vaultDir = mkdtempSync(path.join(tmpdir(), 'ohs-watcher-root-'));
+const vaultDir = sandboxDir('ohs-watcher-root-');
 const previousVault = process.env.OBSIDIAN_VAULT_PATH;
 process.env.OBSIDIAN_VAULT_PATH = vaultDir;
 let storage: typeof import('../src/storage/db.js');

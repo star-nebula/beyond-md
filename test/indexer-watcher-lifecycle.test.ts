@@ -1,12 +1,12 @@
 import assert from 'node:assert/strict';
 import { EventEmitter } from 'node:events';
-import { mkdtempSync, rmSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { rmSync } from 'node:fs';
 import path from 'node:path';
 import { afterAll, afterEach, beforeEach, describe, it, vi } from 'vitest';
 import { createGitFixture } from './helpers/git-fixture.js';
+import { sandboxDir } from './helpers/sandbox.js';
 
-const vaultDir = mkdtempSync(path.join(tmpdir(), 'ohs-watcher-lifecycle-'));
+const vaultDir = sandboxDir('ohs-watcher-lifecycle-');
 const previousVault = process.env.OBSIDIAN_VAULT_PATH;
 const previousRespect = process.env.OBSIDIAN_RESPECT_GITIGNORE;
 let fixture: ReturnType<typeof createGitFixture> | undefined;

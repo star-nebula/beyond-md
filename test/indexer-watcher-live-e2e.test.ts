@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict';
-import fs, { mkdirSync, mkdtempSync, renameSync, rmSync, unlinkSync, writeFileSync } from 'node:fs';
+import fs, { mkdirSync, renameSync, rmSync, unlinkSync, writeFileSync } from 'node:fs';
 import { syncBuiltinESMExports } from 'node:module';
-import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterAll, beforeAll, describe, it, vi } from 'vitest';
+import { sandboxDir } from './helpers/sandbox.js';
 
 // LIVE end-to-end: REAL chokidar (NOT mocked) + REAL indexer against a REAL
 // temp vault. Only the network embedding boundary is stubbed. This is the
@@ -15,7 +15,7 @@ import { afterAll, beforeAll, describe, it, vi } from 'vitest';
 // files that do (vitest runs isolate:false). Run standalone:
 //   npx vitest run test/indexer-watcher-live-e2e.test.ts
 
-const vaultDir = mkdtempSync(path.join(tmpdir(), 'ohs-live-e2e-'));
+const vaultDir = sandboxDir('ohs-live-e2e-');
 process.env.OBSIDIAN_VAULT_PATH = vaultDir;
 process.env.OBSIDIAN_INCLUDE_PATTERNS = 'keep/**,issue55/n*es/*.md';
 const osWatch = vi.spyOn(fs, 'watch');

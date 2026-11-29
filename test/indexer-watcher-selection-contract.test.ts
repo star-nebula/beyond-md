@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { afterAll, beforeAll, describe, it, vi } from 'vitest';
+import { sandboxDir } from './helpers/sandbox.js';
 import { waitUntil } from './helpers/wait';
 
 // Capture the `ignored` predicate handed to chokidar without spawning a real
@@ -16,7 +16,7 @@ vi.mock('chokidar', () => ({
   }),
 }));
 
-const vaultDir = mkdtempSync(path.join(tmpdir(), 'ohs-selection-contract-'));
+const vaultDir = sandboxDir('ohs-selection-contract-');
 const previousVault = process.env.OBSIDIAN_VAULT_PATH;
 process.env.OBSIDIAN_VAULT_PATH = vaultDir;
 // Include-pattern rescue is the only override that can pull a note back out of
