@@ -5,14 +5,14 @@
  * If `search()` changes its return type or parameter names, these tests catch it.
  */
 import assert from 'node:assert/strict';
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { rmSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { afterAll, beforeAll, describe, it } from 'vitest';
+import { sandboxDir } from './helpers/sandbox.js';
 
 // ─── Vault setup ─────────────────────────────────────────────────────────────
 
-const vaultDir = mkdtempSync(path.join(tmpdir(), 'ohs-contract-test-'));
+const vaultDir = sandboxDir('ohs-contract-test-');
 process.env.OBSIDIAN_VAULT_PATH = vaultDir;
 
 // ─── Module imports ───────────────────────────────────────────────────────────

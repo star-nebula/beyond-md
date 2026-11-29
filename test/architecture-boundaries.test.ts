@@ -1,11 +1,12 @@
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { afterEach, expect, it } from 'vitest';
 import { checkArchitecture } from './architecture/check.js';
+import { sandboxDir } from './helpers/sandbox.js';
 
 const roots: string[] = [];
 function fixture(files: Record<string, string>): string {
-  const root = mkdtempSync(path.join(process.cwd(), '.architecture-fixture-'));
+  const root = sandboxDir('architecture-fixture-');
   roots.push(root);
   writeFileSync(path.join(root, 'package.json'), JSON.stringify({ dependencies: {} }));
   for (const [name, text] of Object.entries(files)) {

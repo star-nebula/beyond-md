@@ -1,11 +1,11 @@
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { readFileSync, rmSync } from 'node:fs';
 import path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import {
   prepareLongMemEvalFixture,
   prepareLongMemEvalSFixture,
 } from '../../eval/prepare-longmemeval.js';
+import { sandboxDir } from '../helpers/sandbox.js';
 
 const sample = [
   {
@@ -61,7 +61,7 @@ describe('prepareLongMemEvalFixture()', () => {
   });
 
   function makePaths(): { vault: string; goldenSet: string } {
-    tempRoot = mkdtempSync(path.join(tmpdir(), 'ohs-longmem-'));
+    tempRoot = sandboxDir('ohs-longmem-');
     const fixtures = path.join(tempRoot, 'fixtures');
     const fixtureRoot = path.join(fixtures, 'longmemeval-s');
     return {
@@ -187,7 +187,7 @@ describe('prepareLongMemEvalFixture()', () => {
   });
 
   it('refuses to recreate a vault outside fixtures', () => {
-    tempRoot = mkdtempSync(path.join(tmpdir(), 'ohs-longmem-'));
+    tempRoot = sandboxDir('ohs-longmem-');
 
     expect(() =>
       prepareLongMemEvalFixture({
@@ -220,7 +220,7 @@ describe('prepareLongMemEvalFixture()', () => {
   });
 
   it('prepares the standard LongMemEval-S fixture with repository defaults', async () => {
-    tempRoot = mkdtempSync(path.join(tmpdir(), 'ohs-longmem-defaults-'));
+    tempRoot = sandboxDir('ohs-longmem-defaults-');
     const input = path.join(tempRoot, 'data/longmemeval_s_cleaned.json');
     const vault = path.join(tempRoot, 'fixtures/longmemeval-s/dataset');
     const goldenSet = path.join(tempRoot, 'fixtures/longmemeval-s/golden-set.json');

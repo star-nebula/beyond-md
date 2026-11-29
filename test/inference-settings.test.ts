@@ -1,15 +1,15 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, it, vi } from 'vitest';
+import { sandboxDir } from './helpers/sandbox.js';
 
 let cache: string;
 let stateFile: string;
 
 beforeEach(() => {
   vi.resetModules();
-  cache = fs.mkdtempSync(path.join(os.tmpdir(), 'ohs-inference-'));
+  cache = sandboxDir('ohs-inference-');
   vi.stubEnv('XDG_CACHE_HOME', cache);
   stateFile = path.join(cache, 'obsidian-hybrid-search', 'inference-settings.json');
 });

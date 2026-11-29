@@ -1,10 +1,10 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
-import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterEach, beforeEach, it } from 'vitest';
+import { sandboxDir } from './helpers/sandbox.js';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 const cli = path.join(root, 'dist/src/cli.js');
@@ -15,7 +15,7 @@ let cache: string;
 let log: string;
 
 beforeEach(() => {
-  temp = fs.mkdtempSync(path.join(os.tmpdir(), 'ohs-cli-cpu-'));
+  temp = sandboxDir('ohs-cli-cpu-');
   vault = path.join(temp, 'vault');
   cache = path.join(temp, 'cache');
   log = path.join(temp, 'model.jsonl');

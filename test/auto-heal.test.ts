@@ -1,6 +1,5 @@
 import assert from 'node:assert/strict';
-import { existsSync, mkdtempSync, readFileSync, rmSync, unlinkSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { existsSync, readFileSync, rmSync, unlinkSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, it } from 'vitest';
 import {
@@ -10,6 +9,7 @@ import {
   tryAutoHealAbiMismatch,
   type AutoHealDeps,
 } from '../src/runtime/auto-heal';
+import { sandboxDir } from './helpers/sandbox.js';
 
 const INSTALL_INSTANCE_ID = '11111111-1111-4111-8111-111111111111';
 
@@ -43,8 +43,8 @@ function deps(overrides: Partial<AutoHealDeps> = {}): AutoHealDeps {
 }
 
 beforeEach(() => {
-  cacheDir = mkdtempSync(path.join(tmpdir(), 'ohs-auto-heal-cache-'));
-  projectRoot = mkdtempSync(path.join(tmpdir(), 'ohs-auto-heal-project-'));
+  cacheDir = sandboxDir('ohs-auto-heal-cache-');
+  projectRoot = sandboxDir('ohs-auto-heal-project-');
   nativeModuleRoot = path.join(projectRoot, 'node_modules', 'better-sqlite3');
   installCalls = [];
 });

@@ -8,16 +8,16 @@
  */
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { mkdtempSync, rmSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { rmSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterAll, beforeAll, describe, it, vi } from 'vitest';
+import { sandboxDir } from './helpers/sandbox.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.join(__dirname, '..');
 const CLI = path.join(ROOT, 'dist/src/cli.js');
-const FIXTURE_VAULT = mkdtempSync(path.join(tmpdir(), 'ohs-cli-paths-'));
+const FIXTURE_VAULT = sandboxDir('ohs-cli-paths-');
 beforeAll(async () => {
   vi.stubEnv('OBSIDIAN_VAULT_PATH', FIXTURE_VAULT);
   const { openDb, initVecTable, upsertNote, closeDb } = await import('./helpers/owned-storage.js');

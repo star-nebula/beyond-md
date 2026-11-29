@@ -1,10 +1,10 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
-import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { it } from 'vitest';
+import { sandboxDir } from './helpers/sandbox.js';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 const cli = path.join(root, 'dist/src/cli.js');
@@ -18,7 +18,7 @@ it.each([
   { name: 'file reindex JSON', args: ['reindex', 'note.md'], visible: false },
   { name: 'pipe', args: ['search', 'links'], visible: false, pipe: true },
 ])('keeps model download output appropriate for $name', ({ args, visible, pipe }) => {
-  const vault = fs.mkdtempSync(path.join(os.tmpdir(), 'ohs-cli-progress-'));
+  const vault = sandboxDir('ohs-cli-progress-');
   try {
     fs.writeFileSync(path.join(vault, 'note.md'), '# Links\nInternal links connect notes.');
     const result = spawnSync(process.execPath, ['--import', preload, cli, ...args], {

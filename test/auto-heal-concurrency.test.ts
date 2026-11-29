@@ -1,10 +1,10 @@
 import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
-import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { mkdirSync, readFileSync, readdirSync, rmSync } from 'node:fs';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { afterEach, describe, it } from 'vitest';
+import { sandboxDir } from './helpers/sandbox.js';
 
 const WORKER_COUNT = 8;
 const INSTALL_INSTANCE_FILE = '.obsidian-hybrid-search-install-instance';
@@ -57,7 +57,7 @@ try {
 const temporaryRoots: string[] = [];
 
 function createTemporaryRoot(name: string): string {
-  const root = mkdtempSync(path.join(tmpdir(), name));
+  const root = sandboxDir(name);
   temporaryRoots.push(root);
   return root;
 }

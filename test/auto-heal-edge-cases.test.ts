@@ -5,7 +5,6 @@ import {
   fsyncSync,
   linkSync,
   mkdirSync,
-  mkdtempSync,
   openSync,
   readFileSync,
   readdirSync,
@@ -14,7 +13,6 @@ import {
   writeFileSync,
   writeSync,
 } from 'node:fs';
-import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, it } from 'vitest';
 import {
@@ -26,6 +24,7 @@ import {
   type AutoHealDeps,
   type InstallInstanceDeps,
 } from '../src/runtime/auto-heal';
+import { sandboxDir } from './helpers/sandbox.js';
 
 const INSTALL_INSTANCE_ID = '11111111-1111-4111-8111-111111111111';
 const WINNING_INSTALL_INSTANCE_ID = '22222222-2222-4222-8222-222222222222';
@@ -79,8 +78,8 @@ function installInstanceDeps(overrides: Partial<InstallInstanceDeps> = {}): Inst
 }
 
 beforeEach(() => {
-  cacheDir = mkdtempSync(path.join(tmpdir(), 'ohs-auto-heal-edge-cache-'));
-  projectRoot = mkdtempSync(path.join(tmpdir(), 'ohs-auto-heal-edge-project-'));
+  cacheDir = sandboxDir('ohs-auto-heal-edge-cache-');
+  projectRoot = sandboxDir('ohs-auto-heal-edge-project-');
   nativeModuleRoot = path.join(projectRoot, 'node_modules', 'better-sqlite3');
   installCalls = [];
   removeStaleBinaryCalls = [];
@@ -357,7 +356,7 @@ describe('getNativeHealCacheDir — edge cases', () => {
   });
 
   it('uses XDG_CACHE_HOME when set', () => {
-    const tempCache = mkdtempSync(path.join(tmpdir(), 'ohs-cache-test-'));
+    const tempCache = sandboxDir('ohs-cache-test-');
     process.env.XDG_CACHE_HOME = tempCache;
     const dir = getNativeHealCacheDir();
     assert.equal(dir, path.join(tempCache, 'obsidian-hybrid-search'));
