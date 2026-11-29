@@ -1,10 +1,10 @@
 import Database from 'better-sqlite3';
 import assert from 'node:assert/strict';
-import { mkdtempSync, rmSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { rmSync } from 'node:fs';
 import path from 'node:path';
 import { afterEach, beforeEach, it } from 'vitest';
 import { createIndexOwnership, IndexLeaseLostError } from '../src/storage/index-ownership.js';
+import { sandboxDir } from './helpers/sandbox.js';
 
 let directory: string;
 let first: Database.Database;
@@ -14,7 +14,7 @@ let a: ReturnType<typeof createIndexOwnership>;
 let b: ReturnType<typeof createIndexOwnership>;
 
 beforeEach(() => {
-  directory = mkdtempSync(path.join(tmpdir(), 'ohs-owner-'));
+  directory = sandboxDir('ohs-owner-');
   first = new Database(path.join(directory, 'index.db'));
   first.pragma('journal_mode = WAL');
   first.exec('CREATE TABLE evidence(value TEXT)');

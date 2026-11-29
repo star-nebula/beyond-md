@@ -1,15 +1,14 @@
 import assert from 'node:assert/strict';
 import { AsyncLocalStorage, createHook } from 'node:async_hooks';
-import { mkdtempSync, rmSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import path from 'node:path';
+import { rmSync } from 'node:fs';
 import { setImmediate as nextTurn } from 'node:timers/promises';
+import { sandboxDir } from '../helpers/sandbox.js';
 
 const barrier = process.argv[2];
 assert.ok(barrier === 'background' || barrier === 'cleanup' || barrier === 'foreground');
 const collect = global.gc;
 assert.ok(collect, 'the retention fixture requires --expose-gc');
-const vault = mkdtempSync(path.join(tmpdir(), 'ohs-owner-retention-'));
+const vault = sandboxDir('ohs-owner-retention-');
 process.env.OBSIDIAN_VAULT_PATH = vault;
 const db = await import('../../src/storage/db.js');
 const { createIndexCoordinator } = await import('../../src/indexing/index-owner.js');

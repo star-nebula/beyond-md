@@ -1,12 +1,12 @@
 import Database from 'better-sqlite3';
 import assert from 'node:assert/strict';
 import { EventEmitter } from 'node:events';
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { afterAll, afterEach, beforeEach, it, vi, type MockInstance } from 'vitest';
+import { sandboxDir } from './helpers/sandbox.js';
 import { waitUntil } from './helpers/wait';
-const vault = mkdtempSync(path.join(tmpdir(), 'ohs-index-service-'));
+const vault = sandboxDir('ohs-index-service-');
 process.env.OBSIDIAN_VAULT_PATH = vault;
 class Watcher extends EventEmitter {
   add() {}

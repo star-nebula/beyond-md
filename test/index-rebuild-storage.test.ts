@@ -1,11 +1,10 @@
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
-import { mkdirSync, mkdtempSync, rmSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import path from 'node:path';
+import { mkdirSync, rmSync } from 'node:fs';
 import { afterAll, beforeEach, it } from 'vitest';
 import type { PreparedIndexNote } from '../src/storage/db.js';
-const vault = mkdtempSync(path.join(tmpdir(), 'ohs-stage-'));
+import { sandboxDir } from './helpers/sandbox.js';
+const vault = sandboxDir('ohs-stage-');
 process.env.OBSIDIAN_VAULT_PATH = vault;
 const db = await import('../src/storage/db.js');
 const stage = await import('../src/storage/index-rebuild.js');
