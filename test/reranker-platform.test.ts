@@ -1,12 +1,12 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import os from 'node:os';
 import path from 'node:path';
 import { it } from 'vitest';
 import { inspectLinuxGpu } from '../src/inference/reranker-platform.js';
+import { sandboxDir } from './helpers/sandbox.js';
 
 it('rejects absent/software adapters and fingerprints physical GPU driver changes without initializing GPU', () => {
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'ohs-drm-'));
+  const root = sandboxDir('ohs-drm-');
   try {
     assert.equal(inspectLinuxGpu(root).physical, false);
     const device = path.join(root, 'renderD128/device');

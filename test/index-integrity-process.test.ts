@@ -1,13 +1,13 @@
 import Database from 'better-sqlite3';
 import assert from 'node:assert/strict';
 import { execFile, spawn, type ChildProcess } from 'node:child_process';
-import { chmodSync, mkdirSync, mkdtempSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
+import { chmodSync, mkdirSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
-import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import * as sqliteVec from 'sqlite-vec';
 import { afterEach, beforeEach, it } from 'vitest';
+import { sandboxDir } from './helpers/sandbox.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const CLI = process.env.OHS_INTEGRITY_CLI ?? path.join(ROOT, 'dist/src/cli.js');
@@ -22,7 +22,7 @@ let server: ReturnType<typeof createServer>;
 let activeWriter: { child: ChildProcess; closed: Promise<void> } | undefined;
 
 beforeEach(async () => {
-  vault = mkdtempSync(path.join(tmpdir(), 'ohs-integrity-process-'));
+  vault = sandboxDir('ohs-integrity-process-');
   unavailable = false;
   rejectDocuments = false;
   bDim = 8;

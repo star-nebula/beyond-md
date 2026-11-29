@@ -1,13 +1,13 @@
 import assert from 'node:assert/strict';
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { rmSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { afterAll, afterEach, beforeAll, describe, it, vi } from 'vitest';
 import { bumpIndexVersion } from '../src/storage/index-state.js';
+import { sandboxDir } from './helpers/sandbox.js';
 
 // ─── Vault setup (before any imports that read OBSIDIAN_VAULT_PATH) ──────────
 
-const vaultDir = mkdtempSync(path.join(tmpdir(), 'ohs-searcher-test-'));
+const vaultDir = sandboxDir('ohs-searcher-test-');
 process.env.OBSIDIAN_VAULT_PATH = vaultDir;
 
 vi.mock('../src/inference/embedder.js', () => ({

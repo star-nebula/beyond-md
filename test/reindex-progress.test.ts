@@ -1,12 +1,12 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterAll, afterEach, beforeEach, it, vi } from 'vitest';
+import { sandboxDir } from './helpers/sandbox.js';
 
-const vault = mkdtempSync(path.join(tmpdir(), 'ohs-reindex-progress-'));
+const vault = sandboxDir('ohs-reindex-progress-');
 vi.stubEnv('OBSIDIAN_VAULT_PATH', vault);
 vi.stubEnv('OBSIDIAN_IGNORE_PATTERNS', '');
 vi.stubEnv('OBSIDIAN_INCLUDE_PATTERNS', '');

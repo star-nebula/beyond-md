@@ -1,11 +1,11 @@
 import Database from 'better-sqlite3';
 import assert from 'node:assert/strict';
-import { mkdtempSync, rmSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { rmSync } from 'node:fs';
 import path from 'node:path';
 import { afterAll, beforeAll, describe, it } from 'vitest';
+import { sandboxDir } from './helpers/sandbox.js';
 
-const vaultDir = mkdtempSync(path.join(tmpdir(), 'ohs-alias-migration-'));
+const vaultDir = sandboxDir('ohs-alias-migration-');
 process.env.OBSIDIAN_VAULT_PATH = vaultDir;
 
 const legacyDbPath = path.join(vaultDir, '.bmd.db');

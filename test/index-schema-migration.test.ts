@@ -1,15 +1,15 @@
 import Database from 'better-sqlite3';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
-import { mkdirSync, mkdtempSync, rmSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { mkdirSync, rmSync } from 'node:fs';
 import path from 'node:path';
 import * as sqliteVec from 'sqlite-vec';
 import { afterEach, beforeEach, it } from 'vitest';
 import type { PreparedIndexNote } from '../src/storage/db.js';
 import { createIndexOwnership } from '../src/storage/index-ownership.js';
+import { sandboxDir } from './helpers/sandbox.js';
 
-const vault = mkdtempSync(path.join(tmpdir(), 'ohs-schema-migration-'));
+const vault = sandboxDir('ohs-schema-migration-');
 process.env.OBSIDIAN_VAULT_PATH = vault;
 const storage = await import('../src/storage/db.js');
 const rebuild = await import('../src/storage/index-rebuild.js');

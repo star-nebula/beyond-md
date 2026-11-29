@@ -1,11 +1,11 @@
 import assert from 'node:assert/strict';
-import { mkdirSync, mkdtempSync, rmSync, unlinkSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { mkdirSync, rmSync, unlinkSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { inspect } from 'node:util';
 import { afterAll, beforeAll, describe, it } from 'vitest';
+import { sandboxDir } from './helpers/sandbox.js';
 
-const vaultDir = mkdtempSync(path.join(tmpdir(), 'ohs-reader-test-'));
+const vaultDir = sandboxDir('ohs-reader-test-');
 process.env.OBSIDIAN_VAULT_PATH = vaultDir;
 
 const { closeDb, openDb, initVecTable, upsertNote, upsertLinks } =

@@ -1,12 +1,12 @@
 import fs from 'node:fs';
-import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { createNoteSourceReader } from '../src/content/note-source.js';
+import { sandboxDir } from './helpers/sandbox.js';
 
 let vault: string;
 beforeEach(() => {
-  vault = fs.mkdtempSync(path.join(os.tmpdir(), 'ohs-note-source-'));
+  vault = sandboxDir('ohs-note-source-');
 });
 afterEach(() => {
   vi.restoreAllMocks();

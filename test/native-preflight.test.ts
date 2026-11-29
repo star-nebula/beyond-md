@@ -1,6 +1,5 @@
 import assert from 'node:assert/strict';
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, it } from 'vitest';
 import {
@@ -8,6 +7,7 @@ import {
   runNativeModulePreflight,
   type NativePreflightDeps,
 } from '../src/runtime/native-preflight';
+import { sandboxDir } from './helpers/sandbox.js';
 
 let cacheDir: string;
 let stderr = '';
@@ -37,7 +37,7 @@ function deps(overrides: Partial<NativePreflightDeps> = {}): NativePreflightDeps
 }
 
 beforeEach(() => {
-  cacheDir = mkdtempSync(path.join(tmpdir(), 'ohs-preflight-cache-'));
+  cacheDir = sandboxDir('ohs-preflight-cache-');
   stderr = '';
   exits = [];
 });

@@ -1,13 +1,13 @@
 import assert from 'node:assert/strict';
-import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { existsSync, rmSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { afterAll, beforeAll, describe, it, vi } from 'vitest';
 import * as dbOwnership from './helpers/owned-storage.js';
+import { sandboxDir } from './helpers/sandbox.js';
 
 // ─── Vault setup (before any imports that read OBSIDIAN_VAULT_PATH) ──────────
 
-const vaultDir = mkdtempSync(path.join(tmpdir(), 'ohs-test-'));
+const vaultDir = sandboxDir('ohs-test-');
 process.env.OBSIDIAN_VAULT_PATH = vaultDir;
 
 writeFileSync(

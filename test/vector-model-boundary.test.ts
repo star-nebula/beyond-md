@@ -1,12 +1,11 @@
 import Database from 'better-sqlite3';
 import assert from 'node:assert/strict';
-import { mkdtempSync, rmSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import path from 'node:path';
+import { rmSync } from 'node:fs';
 import * as sqliteVec from 'sqlite-vec';
 import { afterAll, afterEach, beforeEach, it, vi } from 'vitest';
+import { sandboxDir } from './helpers/sandbox.js';
 
-const vault = mkdtempSync(path.join(tmpdir(), 'ohs-vector-model-'));
+const vault = sandboxDir('ohs-vector-model-');
 process.env.OBSIDIAN_VAULT_PATH = vault;
 const db = await import('./helpers/owned-storage.js');
 const embedder = await import('../src/inference/embedder.js');

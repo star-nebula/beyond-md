@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
-import { mkdirSync, mkdtempSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { mkdirSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, it, vi } from 'vitest';
+import { sandboxDir } from './helpers/sandbox.js';
 import { waitUntil } from './helpers/wait';
 
 vi.mock('chokidar', () => ({
@@ -13,7 +13,7 @@ vi.mock('chokidar', () => ({
   }),
 }));
 
-const vaultDir = mkdtempSync(path.join(tmpdir(), 'ohs-indexer-file-test-'));
+const vaultDir = sandboxDir('ohs-indexer-file-test-');
 process.env.OBSIDIAN_VAULT_PATH = vaultDir;
 
 const {
@@ -600,7 +600,7 @@ describe('startBackgroundIndexing', () => {
   });
 
   it('handles empty vault gracefully', async () => {
-    const emptyVault = mkdtempSync(path.join(tmpdir(), 'ohs-bg-empty-'));
+    const emptyVault = sandboxDir('ohs-bg-empty-');
     const originalVault = process.env.OBSIDIAN_VAULT_PATH;
     process.env.OBSIDIAN_VAULT_PATH = emptyVault;
 
@@ -773,7 +773,7 @@ describe('indexVaultSync', () => {
   });
 
   it('returns zero counts for empty vault', async () => {
-    const emptyVault = mkdtempSync(path.join(tmpdir(), 'ohs-empty-'));
+    const emptyVault = sandboxDir('ohs-empty-');
     const originalVault = process.env.OBSIDIAN_VAULT_PATH;
     process.env.OBSIDIAN_VAULT_PATH = emptyVault;
 
@@ -1007,7 +1007,7 @@ describe('typed SQLite recovery', () => {
   beforeEach(async () => {
     closeDb();
     previousVault = process.env.OBSIDIAN_VAULT_PATH;
-    recoveryVault = mkdtempSync(path.join(tmpdir(), 'ohs-storage-recovery-'));
+    recoveryVault = sandboxDir('ohs-storage-recovery-');
     process.env.OBSIDIAN_VAULT_PATH = recoveryVault;
     openDb();
     initVecTable(4);

@@ -1,14 +1,14 @@
 import assert from 'node:assert/strict';
 import { once } from 'node:events';
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { rmSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
-import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterAll, beforeEach, it, vi } from 'vitest';
 import { parseContentIgnorePatterns } from '../src/content/content-ignore.js';
 import { createContentFilter } from '../src/indexing/content-filter.js';
+import { sandboxDir } from './helpers/sandbox.js';
 
-const vault = mkdtempSync(path.join(tmpdir(), 'ohs-content-pipeline-'));
+const vault = sandboxDir('ohs-content-pipeline-');
 const inputs: string[] = [];
 let inputLimit = Infinity;
 const server = createServer((request, response) => {

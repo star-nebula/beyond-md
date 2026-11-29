@@ -1,13 +1,13 @@
 import assert from 'node:assert/strict';
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { afterAll, beforeAll, describe, it, vi } from 'vitest';
 import { parseAliasField, parseInlineTags, parseWikilinks } from '../src/content/note-extractor.js';
+import { sandboxDir } from './helpers/sandbox.js';
 
 // ─── Vault setup (must precede any application module imports) ────────────────
 
-const vaultDir = mkdtempSync(path.join(tmpdir(), 'ohs-indexer-test-'));
+const vaultDir = sandboxDir('ohs-indexer-test-');
 process.env.OBSIDIAN_VAULT_PATH = vaultDir;
 
 // Dynamic imports so config reads the env var we just set

@@ -1,12 +1,11 @@
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
-import { mkdirSync, mkdtempSync, rmSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import path from 'node:path';
+import { mkdirSync, rmSync } from 'node:fs';
 import { afterEach, beforeEach, it } from 'vitest';
 import type { IndexLease } from '../src/storage/index-ownership.js';
+import { sandboxDir } from './helpers/sandbox.js';
 
-const vault = mkdtempSync(path.join(tmpdir(), 'ohs-owned-db-'));
+const vault = sandboxDir('ohs-owned-db-');
 process.env.OBSIDIAN_VAULT_PATH = vault;
 const dbModule = await import('../src/storage/db.js');
 const {

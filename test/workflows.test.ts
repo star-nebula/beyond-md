@@ -1,11 +1,11 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { chmodSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { chmodSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, it } from 'vitest';
 import { parse as parseYaml } from 'yaml';
+import { sandboxDir } from './helpers/sandbox.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 type Step = {
@@ -113,7 +113,7 @@ describe('release workflow contracts', () => {
       PR_HEAD_SHA: '${{ steps.pr.outputs.pull-request-head-sha }}',
     });
     assert.ok(merge.run);
-    const fakeBin = mkdtempSync(path.join(tmpdir(), 'ohs-automerge-'));
+    const fakeBin = sandboxDir('ohs-automerge-');
     const invocationLog = path.join(fakeBin, 'invocation');
     try {
       writeFileSync(

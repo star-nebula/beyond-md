@@ -1,10 +1,10 @@
 import assert from 'node:assert/strict';
-import { mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { readdirSync, rmSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { afterAll, beforeEach, describe, it, vi } from 'vitest';
+import { sandboxDir } from './helpers/sandbox.js';
 
-const vaultDir = mkdtempSync(path.join(tmpdir(), 'ohs-wikilink-catalog-'));
+const vaultDir = sandboxDir('ohs-wikilink-catalog-');
 process.env.OBSIDIAN_VAULT_PATH = vaultDir;
 
 const { closeDb, getDb, initVecTable, openDb, upsertNote, wipeDatabaseFiles } =

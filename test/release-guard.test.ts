@@ -1,20 +1,12 @@
 import assert from 'node:assert/strict';
 import { spawn, spawnSync } from 'node:child_process';
 import { once } from 'node:events';
-import {
-  existsSync,
-  mkdirSync,
-  mkdtempSync,
-  readFileSync,
-  readdirSync,
-  rmSync,
-  writeFileSync,
-} from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
-import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterEach, describe, it } from 'vitest';
+import { sandboxDir } from './helpers/sandbox.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const REPOSITORY = 'example/project';
@@ -54,7 +46,7 @@ function manifests(root: string, version: string, overrides: Record<string, unkn
     writeFileSync(path.join(root, name), JSON.stringify(data));
 }
 function project(version = '1.2.4', overrides: Record<string, unknown> = {}) {
-  const directory = mkdtempSync(path.join(tmpdir(), 'ohs-release-guard-'));
+  const directory = sandboxDir('ohs-release-guard-');
   cleanupTasks.push(() => rmSync(directory, { recursive: true, force: true }));
   const root = path.join(directory, 'work');
   const remote = path.join(directory, 'origin.git');

@@ -1,13 +1,13 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, rmSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { mkdirSync, rmSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { afterAll, beforeEach, it } from 'vitest';
+import { sandboxDir } from './helpers/sandbox.js';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-const vault = mkdtempSync(path.join(tmpdir(), 'ohs-repair-cache-'));
+const vault = sandboxDir('ohs-repair-cache-');
 process.env.OBSIDIAN_VAULT_PATH = vault;
 const db = await import('./helpers/owned-storage.js');
 const { search } = await import('../src/search/searcher.js');

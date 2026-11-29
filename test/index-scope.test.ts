@@ -1,10 +1,9 @@
 import assert from 'node:assert/strict';
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import path from 'node:path';
+import { rmSync, writeFileSync } from 'node:fs';
 import { afterAll, beforeAll, describe, it } from 'vitest';
+import { sandboxDir } from './helpers/sandbox.js';
 
-const vaultDir = mkdtempSync(path.join(tmpdir(), 'bmd-scope-test-'));
+const vaultDir = sandboxDir('bmd-scope-test-');
 process.env.OBSIDIAN_VAULT_PATH = vaultDir;
 
 const { shouldIndexFile, pathType } = await import('../src/indexing/index-scope.js');

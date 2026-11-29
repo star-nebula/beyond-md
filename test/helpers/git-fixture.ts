@@ -4,14 +4,13 @@ import {
   closeSync,
   ftruncateSync,
   mkdirSync,
-  mkdtempSync,
   openSync,
   realpathSync,
   rmSync,
   writeFileSync,
 } from 'node:fs';
-import { tmpdir } from 'node:os';
 import path from 'node:path';
+import { sandboxDir } from './sandbox.js';
 
 function writeFixtureFile(file: string, content: string): void {
   let descriptor: number;
@@ -32,7 +31,7 @@ function writeFixtureFile(file: string, content: string): void {
 }
 
 export function createGitFixture(options: { linked?: boolean; vaultPrefix?: string } = {}) {
-  const root = realpathSync.native(mkdtempSync(path.join(tmpdir(), 'ohs-git-fixture-')));
+  const root = realpathSync.native(sandboxDir('ohs-git-fixture-'));
   const emptyConfig = path.join(root, 'empty-config');
   writeFileSync(emptyConfig, '');
   const env = Object.fromEntries(

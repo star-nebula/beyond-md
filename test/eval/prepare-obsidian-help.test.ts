@@ -1,9 +1,9 @@
 import { execFileSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { matchesCorpus, prepareObsidianHelpFixture } from '../../eval/prepare-obsidian-help.js';
+import { sandboxDir } from '../helpers/sandbox.js';
 
 describe('pinned Obsidian Help preparation', () => {
   const roots: string[] = [];
@@ -11,7 +11,7 @@ describe('pinned Obsidian Help preparation', () => {
     for (const root of roots) rmSync(root, { recursive: true, force: true });
   });
   function fixture() {
-    const root = mkdtempSync(path.join(tmpdir(), 'ohs-corpus-'));
+    const root = sandboxDir('ohs-corpus-');
     roots.push(root);
     const vault = path.join(root, 'fixtures/obsidian-help/dataset');
     const sourceDir = path.join(root, 'source');
@@ -39,7 +39,7 @@ describe('pinned Obsidian Help preparation', () => {
 });
 
 it('accepts exact corpus bytes, ignores DB artifacts, and rejects changed, extra or missing Markdown', () => {
-  const root = mkdtempSync(path.join(tmpdir(), 'ohs-corpus-integrity-'));
+  const root = sandboxDir('ohs-corpus-integrity-');
   const expected = { 'Hello.md': 'ce013625030ba8dba906f756967f9e9ca394464a' };
   try {
     writeFileSync(path.join(root, 'Hello.md'), 'hello\n');
@@ -59,7 +59,7 @@ it('accepts exact corpus bytes, ignores DB artifacts, and rejects changed, extra
 });
 
 it('prepares exact LF blob bytes despite inherited CRLF checkout settings', async () => {
-  const root = mkdtempSync(path.join(tmpdir(), 'ohs-corpus-eol-'));
+  const root = sandboxDir('ohs-corpus-eol-');
   const source = path.join(root, 'source');
   mkdirSync(path.join(source, 'en'), { recursive: true });
   const git = (...args: string[]): string =>

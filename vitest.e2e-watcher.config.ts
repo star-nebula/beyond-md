@@ -5,6 +5,7 @@ import { defineConfig } from 'vitest/config';
 export default defineConfig({
   test: {
     setupFiles: ['./test/setup-vault-environment.ts'],
+    globalSetup: ['./test/global-sandbox-teardown.ts'],
     include: ['test/indexer-watcher-live-e2e.test.ts', 'test/indexer-git-exclude-live-e2e.test.ts'],
     testTimeout: 30_000,
   },

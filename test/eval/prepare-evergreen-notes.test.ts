@@ -1,16 +1,8 @@
-import {
-  existsSync,
-  mkdirSync,
-  mkdtempSync,
-  readdirSync,
-  readFileSync,
-  rmSync,
-  writeFileSync,
-} from 'node:fs';
-import { tmpdir } from 'node:os';
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { prepareEvergreenNotesFixture } from '../../eval/prepare-evergreen-notes.js';
+import { sandboxDir } from '../helpers/sandbox.js';
 
 function noteHtml(note: {
   slug: string;
@@ -45,7 +37,7 @@ describe('prepareEvergreenNotesFixture()', () => {
   });
 
   function makeVaultPath(): string {
-    tempRoot = mkdtempSync(path.join(tmpdir(), 'ohs-evergreen-'));
+    tempRoot = sandboxDir('ohs-evergreen-');
     return path.join(tempRoot, 'fixtures/evergreen-notes/dataset');
   }
 
@@ -233,7 +225,7 @@ describe('prepareEvergreenNotesFixture()', () => {
   });
 
   it('refuses to recreate a vault outside fixtures', async () => {
-    tempRoot = mkdtempSync(path.join(tmpdir(), 'ohs-evergreen-'));
+    tempRoot = sandboxDir('ohs-evergreen-');
 
     await expect(
       prepareEvergreenNotesFixture({

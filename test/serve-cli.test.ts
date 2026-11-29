@@ -11,15 +11,15 @@
  */
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { mkdtempSync, rmSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { rmSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterAll, beforeAll, describe, it, vi } from 'vitest';
+import { sandboxDir } from './helpers/sandbox.js';
 
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const CLI = path.join(ROOT, 'dist/src/cli.js');
-const FIXTURE_VAULT = mkdtempSync(path.join(tmpdir(), 'bmd-serve-cli-'));
+const FIXTURE_VAULT = sandboxDir('bmd-serve-cli-');
 
 const NOTES: Array<{ path: string; title: string; content: string }> = [
   {

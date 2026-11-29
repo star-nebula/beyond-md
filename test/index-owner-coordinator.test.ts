@@ -1,16 +1,15 @@
 import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
-import { mkdtempSync, rmSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import path from 'node:path';
+import { rmSync } from 'node:fs';
 import { setImmediate as nextTurn } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 import { afterAll, afterEach, beforeEach, it } from 'vitest';
 import type { IndexRunContext } from '../src/indexing/index-owner.js';
+import { sandboxDir } from './helpers/sandbox.js';
 import { waitUntil } from './helpers/wait';
 
-const vault = mkdtempSync(path.join(tmpdir(), 'ohs-coordinator-'));
+const vault = sandboxDir('ohs-coordinator-');
 process.env.OBSIDIAN_VAULT_PATH = vault;
 const db = await import('../src/storage/db.js');
 const { createIndexCoordinator } = await import('../src/indexing/index-owner.js');

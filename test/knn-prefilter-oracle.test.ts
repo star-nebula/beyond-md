@@ -1,12 +1,11 @@
 import assert from 'node:assert/strict';
-import { mkdtempSync, rmSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import path from 'node:path';
+import { rmSync } from 'node:fs';
 import { afterAll, beforeAll, describe, it, vi } from 'vitest';
+import { sandboxDir } from './helpers/sandbox.js';
 
 // ─── Vault setup (before any import that reads OBSIDIAN_VAULT_PATH) ──────────
 
-const vaultDir = mkdtempSync(path.join(tmpdir(), 'ohs-knn-oracle-test-'));
+const vaultDir = sandboxDir('ohs-knn-oracle-test-');
 process.env.OBSIDIAN_VAULT_PATH = vaultDir;
 
 // Mirrors test/filter-pushdown.test.ts: every query embeds to the fixture's NEAR

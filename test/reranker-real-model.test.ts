@@ -1,11 +1,17 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'vitest';
+import { requireCachedModel } from './helpers/model-cache.js';
 
 delete process.env.RERANKER_MODEL;
 delete process.env.OPENAI_API_KEY;
 delete process.env.OPENAI_BASE_URL;
 
+const { DEFAULT_RERANKER_MODEL } = await import('../src/runtime/config.js');
 const { reranker } = await import('../src/inference/reranker.js');
+
+// Never download during tests: run the real model only when the shared cache has
+// it. BMD_REQUIRE_MODEL=1 turns a missing cache into a failure instead of a skip.
+const cached = requireCachedModel(DEFAULT_RERANKER_MODEL);
 
 const cases = [
   {
@@ -40,7 +46,7 @@ const cases = [
   },
 ] as const;
 
-describe('default real GTE reranker', () => {
+describe.skipIf(cached === null)('default real GTE reranker', () => {
   it.each(cases)('$name', async ({ query, relevant, distractors }) => {
     const candidates = [relevant, ...distractors].map((snippet, index) => ({
       title: `Document ${index}`,

@@ -24,14 +24,14 @@ import { bumpIndexVersion } from '../src/storage/index-state.js';
  */
 
 import assert from 'node:assert/strict';
-import { mkdtempSync, rmSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { rmSync } from 'node:fs';
 import path from 'node:path';
 import { afterAll, beforeAll, describe, it } from 'vitest';
+import { sandboxDir } from './helpers/sandbox.js';
 
 // ─── Vault setup ──────────────────────────────────────────────────────────────
 
-const vaultDir = mkdtempSync(path.join(tmpdir(), 'ohs-ignore-test-'));
+const vaultDir = sandboxDir('ohs-ignore-test-');
 process.env.OBSIDIAN_VAULT_PATH = vaultDir;
 // Use default ignore patterns (same as production default in config.ts)
 delete process.env.OBSIDIAN_IGNORE_PATTERNS;

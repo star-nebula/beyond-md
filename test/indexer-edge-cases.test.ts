@@ -1,17 +1,17 @@
 import assert from 'node:assert/strict';
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { afterAll, beforeAll, describe, it, vi } from 'vitest';
 import { parseAliasField, parseInlineTags, parseWikilinks } from '../src/content/note-extractor.js';
 import { bumpIndexVersion } from '../src/storage/index-state.js';
+import { sandboxDir } from './helpers/sandbox.js';
 
 // chokidar is imported by indexer at module load — mock it to avoid real watchers.
 vi.mock('chokidar', () => ({
   watch: vi.fn().mockReturnValue({ on: vi.fn().mockReturnThis() }),
 }));
 
-const vaultDir = mkdtempSync(path.join(tmpdir(), 'ohs-indexer-edge-'));
+const vaultDir = sandboxDir('ohs-indexer-edge-');
 process.env.OBSIDIAN_VAULT_PATH = vaultDir;
 
 const {
@@ -437,7 +437,7 @@ describe('indexFile — incremental indexing', () => {
 
 describe('indexVaultSync — edge cases', () => {
   it('empty vault returns zero indexed/skipped', async () => {
-    const emptyVault = mkdtempSync(path.join(tmpdir(), 'ohs-indexer-empty-'));
+    const emptyVault = sandboxDir('ohs-indexer-empty-');
     const originalPath = process.env.OBSIDIAN_VAULT_PATH;
     process.env.OBSIDIAN_VAULT_PATH = emptyVault;
     closeDb();

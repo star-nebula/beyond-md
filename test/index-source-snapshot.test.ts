@@ -1,17 +1,17 @@
 import assert from 'node:assert/strict';
-import { mkdirSync, mkdtempSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
+import { mkdirSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterAll, beforeEach, it, vi } from 'vitest';
 import { ContentFilterError, type ContentFilter } from '../src/indexing/content-filter.js';
+import { sandboxDir } from './helpers/sandbox.js';
 
 vi.mock('node:fs/promises', async (importOriginal) => {
   const original = await importOriginal<typeof import('node:fs/promises')>();
   return { ...original, readFile: vi.fn(original.readFile) };
 });
 
-const vault = mkdtempSync(path.join(tmpdir(), 'ohs-source-snapshot-'));
+const vault = sandboxDir('ohs-source-snapshot-');
 vi.stubEnv('OBSIDIAN_VAULT_PATH', vault);
 vi.stubEnv('OBSIDIAN_RESPECT_GITIGNORE', 'false');
 vi.stubEnv('OPENAI_BASE_URL', 'http://127.0.0.1:1/v1');

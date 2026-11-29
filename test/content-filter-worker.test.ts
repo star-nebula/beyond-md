@@ -8,6 +8,7 @@ import { fileURLToPath } from 'node:url';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { parseContentIgnorePatterns } from '../src/content/content-ignore.js';
 import { createContentFilter } from '../src/indexing/content-filter.js';
+import { sandboxDir } from './helpers/sandbox.js';
 
 const workerUrl = new URL('./fixtures/content-filter-worker.ts', import.meta.url);
 const clients: ReturnType<typeof createContentFilter>[] = [];
@@ -15,7 +16,7 @@ let directory: string;
 let pidFile: string;
 let messageFile: string;
 beforeEach(() => {
-  directory = fs.mkdtempSync(path.join(os.tmpdir(), 'ohs-content-filter-'));
+  directory = sandboxDir('ohs-content-filter-');
   pidFile = path.join(directory, 'workers');
   messageFile = path.join(directory, 'messages');
   vi.stubEnv('OHS_CONTENT_FILTER_PID_FILE', pidFile);

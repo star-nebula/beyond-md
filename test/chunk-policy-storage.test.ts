@@ -1,11 +1,10 @@
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
-import { mkdirSync, mkdtempSync, rmSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import path from 'node:path';
+import { mkdirSync, rmSync } from 'node:fs';
 import { afterEach, beforeEach, it, vi } from 'vitest';
+import { sandboxDir } from './helpers/sandbox.js';
 
-const vault = mkdtempSync(path.join(tmpdir(), 'ohs-chunk-policy-'));
+const vault = sandboxDir('ohs-chunk-policy-');
 process.env.OBSIDIAN_VAULT_PATH = vault;
 const db = await import('../src/storage/db.js');
 const { config } = await import('../src/runtime/config.js');

@@ -1,13 +1,13 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, it, vi } from 'vitest';
 import { DeviceStateStore } from '../src/inference/reranker-device-state.js';
+import { sandboxDir } from './helpers/sandbox.js';
 
 let directory: string;
 beforeEach(() => {
-  directory = fs.mkdtempSync(path.join(os.tmpdir(), 'ohs-device-state-'));
+  directory = sandboxDir('ohs-device-state-');
   vi.stubEnv('XDG_CACHE_HOME', directory);
 });
 afterEach(() => {

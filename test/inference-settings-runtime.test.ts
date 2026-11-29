@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import os from 'node:os';
 import path from 'node:path';
 import { afterAll, afterEach, beforeEach, it, vi } from 'vitest';
+import { sandboxDir } from './helpers/sandbox.js';
 
 const calls = vi.hoisted(() => ({
   pipeline: vi.fn(),
@@ -18,7 +18,7 @@ vi.mock('@huggingface/transformers', () => ({
   AutoModelForSequenceClassification: { from_pretrained: calls.otherModel },
 }));
 
-const vault = fs.mkdtempSync(path.join(os.tmpdir(), 'ohs-threads-vault-'));
+const vault = sandboxDir('ohs-threads-vault-');
 const oldVault = process.env.OBSIDIAN_VAULT_PATH;
 const oldKey = process.env.OPENAI_API_KEY;
 const oldBase = process.env.OPENAI_BASE_URL;
@@ -31,7 +31,7 @@ beforeEach(() => {
   calls.pipeline.mockReset();
   calls.defaultModel.mockReset();
   calls.otherModel.mockReset();
-  cache = fs.mkdtempSync(path.join(os.tmpdir(), 'ohs-threads-runtime-'));
+  cache = sandboxDir('ohs-threads-runtime-');
   vi.stubEnv('XDG_CACHE_HOME', cache);
   delete process.env.OPENAI_API_KEY;
   delete process.env.OPENAI_BASE_URL;

@@ -1,9 +1,8 @@
 import assert from 'node:assert/strict';
-import { mkdtempSync, rmSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import path from 'node:path';
+import { rmSync } from 'node:fs';
 import { afterAll, it } from 'vitest';
-const vault = mkdtempSync(path.join(tmpdir(), 'ohs-index-failures-'));
+import { sandboxDir } from './helpers/sandbox.js';
+const vault = sandboxDir('ohs-index-failures-');
 process.env.OBSIDIAN_VAULT_PATH = vault;
 const db = await import('./helpers/owned-storage.js');
 db.openDb();

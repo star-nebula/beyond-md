@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
-import { mkdtempSync, rmSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { rmSync } from 'node:fs';
 import path from 'node:path';
 import { afterAll, afterEach, describe, it, vi } from 'vitest';
+import { sandboxDir } from './helpers/sandbox.js';
 import { waitUntil } from './helpers/wait';
 
 // Mock chokidar before importing indexer
@@ -13,7 +13,7 @@ vi.mock('chokidar', () => ({
   }),
 }));
 
-const vaultDir = mkdtempSync(path.join(tmpdir(), 'ohs-watcher-test-'));
+const vaultDir = sandboxDir('ohs-watcher-test-');
 const previousVault = process.env.OBSIDIAN_VAULT_PATH;
 process.env.OBSIDIAN_VAULT_PATH = vaultDir;
 let storage: typeof import('../src/storage/db.js');

@@ -1,14 +1,14 @@
 import Database from 'better-sqlite3';
 import assert from 'node:assert/strict';
 import { spawn, type ChildProcess } from 'node:child_process';
-import { mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
-import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import * as sqliteVec from 'sqlite-vec';
 import { afterEach, beforeEach, it } from 'vitest';
+import { sandboxDir } from './helpers/sandbox.js';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const cli = path.join(root, 'dist/src/cli.js');
@@ -23,7 +23,7 @@ let holdDocuments = false;
 let held: Array<() => void>;
 
 beforeEach(async () => {
-  vault = mkdtempSync(path.join(tmpdir(), 'ohs-owner-process-'));
+  vault = sandboxDir('ohs-owner-process-');
   children = [];
   requests = [];
   held = [];

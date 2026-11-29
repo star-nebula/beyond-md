@@ -12,14 +12,13 @@
  * only needed on a fresh install where the DB has never been indexed.
  */
 import assert from 'node:assert/strict';
-import { mkdtempSync, rmSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import path from 'node:path';
+import { rmSync } from 'node:fs';
 import { afterAll, beforeAll, describe, it } from 'vitest';
+import { sandboxDir } from './helpers/sandbox.js';
 
 // ─── Vault setup (before any imports that read OBSIDIAN_VAULT_PATH) ──────────
 
-const vaultDir = mkdtempSync(path.join(tmpdir(), 'ohs-offline-test-'));
+const vaultDir = sandboxDir('ohs-offline-test-');
 process.env.OBSIDIAN_VAULT_PATH = vaultDir;
 
 // ─── Module imports (after env is set) ───────────────────────────────────────

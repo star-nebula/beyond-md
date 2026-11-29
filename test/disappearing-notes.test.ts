@@ -11,14 +11,13 @@ import { bumpIndexVersion } from '../src/storage/index-state.js';
  */
 
 import assert from 'node:assert/strict';
-import { mkdtempSync, rmSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import path from 'node:path';
+import { rmSync } from 'node:fs';
 import { afterAll, beforeAll, describe, it, vi } from 'vitest';
+import { sandboxDir } from './helpers/sandbox.js';
 
 // ─── Vault setup (must precede application module imports) ────────────────────
 
-const vaultDir = mkdtempSync(path.join(tmpdir(), 'ohs-disappear-'));
+const vaultDir = sandboxDir('ohs-disappear-');
 process.env.OBSIDIAN_VAULT_PATH = vaultDir;
 
 vi.mock('../src/inference/embedder.js', () => ({
