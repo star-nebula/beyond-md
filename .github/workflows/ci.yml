@@ -49,11 +49,10 @@ jobs:
   quality:
     # Quantized ONNX output varies by CPU architecture; keep the reference on ARM64.
     runs-on: macos-26
-    env:
-      # Model artifacts stay inside the runner's temp dir instead of the developer default
-      # ~/.cache/bmd-models: src/content/extractors/media.ts:96 already honours this
-      # variable, so CI needs no product change.
-      BMD_ASR_MODEL_DIR: ${{ runner.temp }}/bmd-models/sense-voice
+    # BMD_ASR_MODEL_DIR is declared per step, not on the job: the `runner` context is
+    # unavailable in `jobs.<job_id>.env` (only github/needs/strategy/matrix/vars/secrets/
+    # inputs), so a job-level `${{ runner.temp }}` makes the whole workflow invalid.
+    # docs: Context availability, jobs.<job_id>.env vs jobs.<job_id>.steps.env.
     steps:
       - uses: actions/checkout@v6
       - uses: actions/setup-node@v6
@@ -101,9 +100,11 @@ jobs:
       - name: Download SenseVoice ASR model
         shell: bash
         timeout-minutes: 10
+        env:
+          BMD_ASR_MODEL_DIR: ${{ runner.temp }}/bmd-models/sense-voice
         run: |
           set -euo pipefail
-          dir="${BMD_ASR_MODEL_DIR:?BMD_ASR_MODEL_DIR must be set by the job env}"
+          dir="${BMD_ASR_MODEL_DIR:?BMD_ASR_MODEL_DIR must be set by the step env}"
           if [[ -s "$dir/model.int8.onnx" && -s "$dir/tokens.txt" ]]; then
             echo "SenseVoice model restored from cache: $dir"
             ls -l "$dir"
@@ -133,6 +134,10 @@ jobs:
           cp "$stage/model.int8.onnx" "$stage/tokens.txt" "$dir/"
           ls -l "$dir"
       - run: npm run verify:quality
+        env:
+          # eval:quality transcribes the .ogg/.mp4 sources, so the ASR model must be
+          # findable at the same path the download step populated.
+          BMD_ASR_MODEL_DIR: ${{ runner.temp }}/bmd-models/sense-voice
       - uses: actions/upload-artifact@v6
         if: always()
         with:
