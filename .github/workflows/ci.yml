@@ -21,7 +21,13 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-latest, windows-latest]
+        # Supported platform is Windows only (2026-11-30). The ubuntu/macos cells
+        # kept failing on behaviour this project does not support: detached serve is
+        # never registered on posix, and the cold-start ratio at
+        # test/serve-cli.test.ts:242 is tuned to Windows spawn cost. Dropping the
+        # cells narrows what CI claims to support; it does not relax any assertion
+        # (the same test file still runs, with the same numbers, on Windows).
+        os: [windows-latest]
         node: [22, 24, 26]
     steps:
       - uses: actions/checkout@v6

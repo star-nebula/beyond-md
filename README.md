@@ -155,6 +155,7 @@ node dist/src/cli.js --version
 
 ## 硬边界
 
+- **只支持 Windows**：产品、测试与 CI 只承诺 Windows。CI 的 `test` 矩阵只跑 `windows-latest`；posix 上 detached serve 从未注册成功，`test/serve-cli.test.ts` 的冷启动比值判据也按 Windows 的进程启动成本标定。要支持 macOS/Linux 需要另立单，先补 posix 服务启动与平台无关的判据。
 - **不覆盖原生 ohs**：`D:\AIPrograms\obsidian-hybrid-search` 保持原样，bmd 装在自己的目录。
 - **DB 与 ohs 分开**：bmd 的索引落库根 `.bmd.db`。
 - **不改库内文件**：bmd 只读 vault，运行时只写 `.bmd.db*`（含 `.bmd.db-cache/`）。

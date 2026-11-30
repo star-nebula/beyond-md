@@ -1,20 +1,11 @@
 set -e
 
-# 按平台选档：macOS/Linux 跑完整闸门（--full），Windows Git Bash 只跑 --ci。
+# 恒走 --ci（common + complete），不再按 uname 分档（2026-11-30）。
 #
-# 理由：`npm run verify` 不带参数 == `--full`，其中包含 `eval:quality`。
-# 而 eval/quality.ts:28-34 里的 rerank floor 的 measured 值是在 darwin/arm64
-# 上量的；本机 win32/x64 用 int8 ONNX 时指标系统性低 1.5-3.5 个百分点，
-# 集中在 multilingual 类——召回相同、只是排序偏低（实测 Hit@3 0.845 < 0.855、
-# Hit@5 0.879 < 0.905），属平台数值差而非质量退化，所以不应该让 Windows 上
-# 的 pre-push 永远红。阈值一个数不改，只按平台切换跑哪一档。
-case "$(uname -s)" in
-  MINGW64_NT-*|MSYS_NT-*|CYGWIN*)
-    # Windows（Git Bash / MSYS / Cygwin）：common + complete，不跑 eval:quality。
-    npm run verify -- --ci
-    ;;
-  *)
-    # macOS / Linux 及其它平台：保持完整闸门（--full）。
-    npm run verify
-    ;;
-esac
+# 历史：`npm run verify` 不带参数 == `--full`，其中含 `eval:quality`；而
+# eval/quality.ts:28-34 的 rerank floor measured 值是在 darwin/arm64 上量的，
+# 本机 win32/x64 用 int8 ONNX 时指标系统性低 1.5-3.5 个百分点（Hit@3 0.845 < 0.855、
+# Hit@5 0.879 < 0.905），所以曾让 Windows 走 --ci、其它平台走全量。
+# 现在项目只支持 Windows，且 floor 的判定点已挪到 CI 的 macos-26 quality job
+# （那里与基线同平台），本地 pre-push 再分档没有意义。阈值一个数不改。
+npm run verify -- --ci

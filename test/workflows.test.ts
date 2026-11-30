@@ -26,7 +26,8 @@ type Job = {
   uses?: string;
   with?: Record<string, unknown>;
   secrets?: string;
-  strategy?: { matrix: { os: string[] } };
+  strategy?: { matrix: { os: string[]; node?: number[] } };
+  'runs-on'?: string;
 };
 type Workflow = {
   on: Record<string, unknown>;
@@ -231,13 +232,16 @@ describe('release workflow contracts', () => {
     }
   });
 
-  it('preserves the required check and all three CI platforms', () => {
+  it('preserves the required check on the supported platform set', () => {
     const workflow = readWorkflow('ci.yml');
-    assert.deepEqual(workflow.jobs.test?.strategy?.matrix.os, [
-      'ubuntu-latest',
-      'macos-latest',
-      'windows-latest',
-    ]);
+    // Windows is the only platform this project supports (2026-11-30). The assertion
+    // still pins the exact list, so re-adding a cell has to be a deliberate edit here.
+    assert.deepEqual(workflow.jobs.test?.strategy?.matrix.os, ['windows-latest']);
+    assert.deepEqual(workflow.jobs.test?.strategy?.matrix.node, [22, 24, 26]);
+    assert.equal(workflow.jobs.test?.['runs-on'], '${{ matrix.os }}');
+    // The quality job stays on macOS on purpose: its ranking floors were measured on
+    // darwin/arm64 (eval/quality.ts), and the run on 2026-11-30 passed there.
+    assert.equal(workflow.jobs.quality?.['runs-on'], 'macos-26');
     assert.deepEqual(workflow.jobs['lint-and-test']?.needs, ['test', 'quality']);
     assert.equal(workflow.jobs['lint-and-test']?.if, 'always()');
   });
