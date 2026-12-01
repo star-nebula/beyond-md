@@ -68,3 +68,6 @@ eval/results/*.log
 # GitHub Pages 静态演示页（docs/ 为 Pages 根，需纳入版本管理）
 !docs/
 !docs/**
+
+# 本地离线模型种子：仅用于构建期免下载，不入库
+demo/.model-cache/

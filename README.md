@@ -43,9 +43,11 @@ docker compose up --build      # 构建镜像并起 demo，监听 http://localho
 npm run build                                          # 先构建 dist/src/cli.js
 # 把示例语料复制成可写副本（CLI 会把 .bmd.db 写进 vault 目录）
 cp -r test/fixtures/vault "$TEMP/bmd-demo-vault"
+OBSIDIAN_VAULT_PATH="$TEMP/bmd-demo-vault" node dist/src/cli.js reindex  # 首次必须建索引，否则搜索为空
 DEMO_VAULT="$TEMP/bmd-demo-vault" node demo/server.mjs   # 默认 http://localhost:8080
 ```
 
+- 服务本身不建索引；首次不跑 reindex，`/search` 会返回空数组。容器路径在 Dockerfile 构建期已自动跑过这一步。
 - 端口：`DEMO_PORT`（默认 `8080`）。
 - 语料：`DEMO_VAULT`（**必填**，启动即校验存在、是目录、可写；只会读取 `.md` 等文件，索引写在其中的 `.bmd.db*`）。
 - CLI 路径：`DEMO_CLI`（默认 `dist/src/cli.js`，相对仓库根）。

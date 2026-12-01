@@ -3,6 +3,9 @@ services:
     build:
       context: .
       dockerfile: Dockerfile
+      args:
+        HF_ENDPOINT: ${HF_ENDPOINT:-}
+        NPM_REGISTRY: ${NPM_REGISTRY:-}
     image: bmd-demo:local
     container_name: bmd-demo
     ports:

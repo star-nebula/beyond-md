@@ -1,4 +1,6 @@
-# syntax=docker/dockerfile:1
+# Standard Dockerfile syntax only: this file uses no BuildKit-only features, and
+# resolving the external "# syntax=" frontend image needs an extra registry
+# round-trip that can stall on restricted networks.
 #
 # Demo image for bmd (beyond-md). Builds the CLI from source, bakes in the
 # bundled sample corpus (test/fixtures/vault) as a writable vault, and warms the
@@ -23,7 +25,11 @@ WORKDIR /app
 #    hooks; native binaries that need no build (better-sqlite3 prebuilds,
 #    sqlite-vec / sherpa-onnx-node platform packages) are shipped in the tarballs.
 COPY package.json package-lock.json ./
-RUN npm ci --ignore-scripts
+# Optional registry override for restricted networks
+# (e.g. NPM_REGISTRY=https://registry.npmmirror.com). Unset keeps npm's default
+# registry; package-lock integrity hashes are still enforced either way.
+ARG NPM_REGISTRY=""
+RUN npm ci --ignore-scripts ${NPM_REGISTRY:+--registry="$NPM_REGISTRY"}
 
 # 2) onnxruntime-node (the embedding backend) needs its own postinstall to fetch
 #    the Linux native binary; run it explicitly because scripts were disabled.
@@ -42,11 +48,27 @@ RUN npm run build
 
 # 4) Demo HTTP layer + a writable sample corpus at /data/vault.
 COPY demo ./demo
-COPY test/fixtures/vault ./data/vault
+COPY test/fixtures/vault /data/vault
 
-# 5) Warm-up: build the SQLite index (.bmd.db) inside /data/vault and download
-#    the Xenova/multilingual-e5-small embedding model into /root/.cache/huggingface
-#    so the first request is instant and offline.
+# Optional offline model seed: when demo/.model-cache exists in the build
+# context (prepared on a machine with a stable connection, see demo/DEPLOY.md),
+# copy it into the HF cache so the build needs no model download. Without it the
+# warm-up below downloads the model (honouring HF_ENDPOINT).
+RUN if [ -d demo/.model-cache ]; then \
+      mkdir -p /root/.cache/huggingface && \
+      cp -r demo/.model-cache/. /root/.cache/huggingface/ && \
+      rm -rf demo/.model-cache; \
+    fi
+
+# Allow build-time model download through a mirror (e.g. HF_ENDPOINT=https://hf-mirror.com).
+# Empty/unset keeps the default https://huggingface.co/ behaviour.
+ARG HF_ENDPOINT=""
+ENV HF_ENDPOINT=${HF_ENDPOINT}
+RUN node demo/download-model.mjs
+
+# 5) Warm-up, in two steps: the RUN above downloads the Xenova/multilingual-e5-small
+#    embedding model into /root/.cache/huggingface; this step builds the SQLite
+#    index (.bmd.db) inside /data/vault so the first request is instant and offline.
 ENV OBSIDIAN_VAULT_PATH=/data/vault \
     BMD_SERVE_DISABLED=1
 RUN node dist/src/cli.js reindex \
