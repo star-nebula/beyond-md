@@ -5,6 +5,8 @@
 // mirror is configured via HF_ENDPOINT we point env.remoteHost at it;
 // unset keeps the default (https://huggingface.co/).
 import { env, pipeline } from '@huggingface/transformers';
+import os from 'node:os';
+import path from 'node:path';
 
 const endpoint = (process.env.HF_ENDPOINT || '').trim();
 if (endpoint) {
@@ -44,6 +46,13 @@ env.fetch = async (input, init = {}) => {
   }
   throw lastError;
 };
+
+// Persist the download into the same cache the runtime reads (~/.cache/huggingface).
+// Without this, @huggingface/transformers defaults to its package-local .cache dir,
+// so a build-time seed copied into /root/.cache/huggingface would be ignored.
+const cacheDir = path.join(os.homedir(), '.cache', 'huggingface');
+env.cacheDir = cacheDir;
+console.log(`[download-model] cacheDir=${cacheDir}`);
 
 const model = 'Xenova/multilingual-e5-small';
 await pipeline('feature-extraction', model, { device: 'cpu', dtype: 'q8' });
