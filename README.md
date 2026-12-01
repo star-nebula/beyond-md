@@ -4,8 +4,6 @@
 
 它是 [`obsidian-hybrid-search`](https://github.com/flowing-abyss/obsidian-hybrid-search) 的 fork（MIT）。上游能力（混合检索、tag / scope / frontmatter 过滤、wikilink 图、增量索引、watch）原样保留；非 md 文档作为**索引器里的一种新文档源**进入同一个 SQLite 库、同一套检索，而不是外挂镜像库。
 
-功能范围、取舍、验收与实现契约见 `E:\knowledge\Wiki\deliverables\beyond-md-功能范围与取舍-方案.md`（`status: final`）。
-
 ## 使用
 
 ```bash
