@@ -16,77 +16,177 @@
         --border: #2a3450;
         --code-bg: #101828;
       }
-      * { box-sizing: border-box; }
-      html, body { margin: 0; padding: 0; }
+      * {
+        box-sizing: border-box;
+      }
+      html,
+      body {
+        margin: 0;
+        padding: 0;
+      }
       body {
         background: var(--bg);
         color: var(--text);
-        font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC",
-          "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans CJK SC", Roboto, Helvetica,
-          Arial, sans-serif;
+        font-family:
+          -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB',
+          'Microsoft YaHei', 'Noto Sans CJK SC', Roboto, Helvetica, Arial, sans-serif;
         line-height: 1.7;
       }
-      .wrap { max-width: 960px; margin: 0 auto; padding: 0 20px 64px; }
+      .wrap {
+        max-width: 960px;
+        margin: 0 auto;
+        padding: 0 20px 64px;
+      }
       header.topbar {
         border-bottom: 1px solid var(--border);
         background: var(--panel);
       }
       .topbar-inner {
-        max-width: 960px; margin: 0 auto; padding: 18px 20px;
-        display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px;
+        max-width: 960px;
+        margin: 0 auto;
+        padding: 18px 20px;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        flex-wrap: wrap;
+        gap: 8px;
       }
-      .brand { display: flex; align-items: baseline; gap: 12px; }
+      .brand {
+        display: flex;
+        align-items: baseline;
+        gap: 12px;
+      }
       .logo {
-        font-weight: 700; font-size: 22px; letter-spacing: 0.5px;
+        font-weight: 700;
+        font-size: 22px;
+        letter-spacing: 0.5px;
         color: var(--accent);
-        font-family: ui-monospace, SFMono-Regular, Consolas, "Cascadia Mono", Menlo, monospace;
+        font-family: ui-monospace, SFMono-Regular, Consolas, 'Cascadia Mono', Menlo, monospace;
       }
-      .tagline { color: var(--muted); font-size: 14px; }
+      .tagline {
+        color: var(--muted);
+        font-size: 14px;
+      }
       .repo-link {
-        color: var(--accent); text-decoration: none; font-size: 14px;
-        border: 1px solid var(--border); border-radius: 8px; padding: 6px 12px;
+        color: var(--accent);
+        text-decoration: none;
+        font-size: 14px;
+        border: 1px solid var(--border);
+        border-radius: 8px;
+        padding: 6px 12px;
         background: var(--panel-2);
       }
-      .repo-link:hover { border-color: var(--accent); }
-      h1 { font-size: 28px; margin: 40px 0 8px; }
-      h2 { font-size: 20px; margin: 40px 0 12px; color: var(--accent-2); }
-      .lede { color: var(--muted); font-size: 16px; margin: 0 0 8px; }
-      code, pre {
-        font-family: ui-monospace, SFMono-Regular, Consolas, "Cascadia Mono", Menlo, monospace;
+      .repo-link:hover {
+        border-color: var(--accent);
       }
-      code { background: var(--code-bg); border: 1px solid var(--border); border-radius: 5px; padding: 1px 6px; font-size: 0.9em; }
+      h1 {
+        font-size: 28px;
+        margin: 40px 0 8px;
+      }
+      h2 {
+        font-size: 20px;
+        margin: 40px 0 12px;
+        color: var(--accent-2);
+      }
+      .lede {
+        color: var(--muted);
+        font-size: 16px;
+        margin: 0 0 8px;
+      }
+      code,
       pre {
-        background: var(--code-bg); border: 1px solid var(--border); border-radius: 10px;
-        padding: 14px 16px; overflow-x: auto; font-size: 14px; line-height: 1.6;
+        font-family: ui-monospace, SFMono-Regular, Consolas, 'Cascadia Mono', Menlo, monospace;
       }
-      pre code { background: none; border: none; padding: 0; }
-      .cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 14px; margin-top: 14px; }
+      code {
+        background: var(--code-bg);
+        border: 1px solid var(--border);
+        border-radius: 5px;
+        padding: 1px 6px;
+        font-size: 0.9em;
+      }
+      pre {
+        background: var(--code-bg);
+        border: 1px solid var(--border);
+        border-radius: 10px;
+        padding: 14px 16px;
+        overflow-x: auto;
+        font-size: 14px;
+        line-height: 1.6;
+      }
+      pre code {
+        background: none;
+        border: none;
+        padding: 0;
+      }
+      .cards {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+        gap: 14px;
+        margin-top: 14px;
+      }
       .card {
-        background: var(--panel); border: 1px solid var(--border); border-radius: 12px;
+        background: var(--panel);
+        border: 1px solid var(--border);
+        border-radius: 12px;
         padding: 16px 18px;
       }
-      .card h3 { margin: 0 0 6px; font-size: 16px; color: var(--accent); }
-      .card p { margin: 0; color: var(--muted); font-size: 14px; }
+      .card h3 {
+        margin: 0 0 6px;
+        font-size: 16px;
+        color: var(--accent);
+      }
+      .card p {
+        margin: 0;
+        color: var(--muted);
+        font-size: 14px;
+      }
       .arch {
-        background: var(--panel); border: 1px solid var(--border); border-radius: 12px;
-        padding: 18px; margin-top: 14px;
+        background: var(--panel);
+        border: 1px solid var(--border);
+        border-radius: 12px;
+        padding: 18px;
+        margin-top: 14px;
       }
-      .arch svg { width: 100%; height: auto; display: block; }
-      figure { margin: 18px 0; }
+      .arch svg {
+        width: 100%;
+        height: auto;
+        display: block;
+      }
+      figure {
+        margin: 18px 0;
+      }
       figure img {
-        width: 100%; height: auto; display: block;
-        border: 1px solid var(--border); border-radius: 10px; background: var(--panel);
+        width: 100%;
+        height: auto;
+        display: block;
+        border: 1px solid var(--border);
+        border-radius: 10px;
+        background: var(--panel);
       }
-      figcaption { color: var(--muted); font-size: 13px; margin-top: 6px; text-align: center; }
+      figcaption {
+        color: var(--muted);
+        font-size: 13px;
+        margin-top: 6px;
+        text-align: center;
+      }
       video {
-        width: 100%; height: auto; display: block;
-        border: 1px solid var(--border); border-radius: 10px; background: #000;
+        width: 100%;
+        height: auto;
+        display: block;
+        border: 1px solid var(--border);
+        border-radius: 10px;
+        background: #000;
       }
       footer.foot {
-        border-top: 1px solid var(--border); margin-top: 56px; padding-top: 18px;
-        color: var(--muted); font-size: 13px;
+        border-top: 1px solid var(--border);
+        margin-top: 56px;
+        padding-top: 18px;
+        color: var(--muted);
+        font-size: 13px;
       }
-      a { color: var(--accent); }
+      a {
+        color: var(--accent);
+      }
     </style>
   </head>
   <body>
@@ -105,61 +205,166 @@
       <p class="lede">
         <code>bmd</code>（beyond-md）是一个本地 Markdown 知识库的混合检索 CLI：
         <strong>语义 + 全文</strong>（BM25 / 向量，RRF 融合），单机运行，笔记不上传云端。
-        同一套索引同时覆盖 Markdown 与 PDF / DOCX / PPTX / XLSX / HTML / 音视频 / txt / ipynb / xmind。
+        同一套索引同时覆盖 Markdown 与 PDF / DOCX / PPTX / XLSX / HTML / 音视频 / txt / ipynb /
+        xmind。
       </p>
 
       <h2>它解决什么</h2>
       <div class="cards">
         <div class="card">
           <h3>本地笔记多了搜不动</h3>
-          <p>笔记攒到几千篇，全文搜索词不匹配就找不到。bmd 用向量嵌入做语义召回，与 BM25 全文召回一起经 RRF 融合排序，中文、英文都能搜。</p>
+          <p>
+            笔记攒到几千篇，全文搜索词不匹配就找不到。bmd 用向量嵌入做语义召回，与 BM25
+            全文召回一起经 RRF 融合排序，中文、英文都能搜。
+          </p>
         </div>
         <div class="card">
           <h3>数据留在本机</h3>
-          <p>索引与检索全部在本地完成，笔记不上传云端。索引存放在库内 SQLite（<code>.bmd.db</code>），不依赖任何外部服务。</p>
+          <p>
+            索引与检索全部在本地完成，笔记不上传云端。索引存放在库内
+            SQLite（<code>.bmd.db</code>），不依赖任何外部服务。
+          </p>
         </div>
         <div class="card">
           <h3>一条命令索引 + 检索</h3>
-          <p><code>bmd reindex</code> 建索引（支持增量与 <code>watch</code> 常驻保鲜），<code>bmd "关键词"</code> 直接搜，还有 <code>read</code> / <code>status</code> / <code>serve</code> 等子命令。</p>
+          <p>
+            <code>bmd reindex</code> 建索引（支持增量与 <code>watch</code> 常驻保鲜），<code
+              >bmd "关键词"</code
+            >
+            直接搜，还有 <code>read</code> / <code>status</code> / <code>serve</code> 等子命令。
+          </p>
         </div>
         <div class="card">
           <h3>不止 Markdown</h3>
-          <p>PDF、DOCX、PPTX、XLSX、HTML、音视频、txt、ipynb、xmind 都作为文档源进入同一个 SQLite 库、同一套检索，而不是外挂镜像库。</p>
+          <p>
+            PDF、DOCX、PPTX、XLSX、HTML、音视频、txt、ipynb、xmind 都作为文档源进入同一个 SQLite
+            库、同一套检索，而不是外挂镜像库。
+          </p>
         </div>
       </div>
 
       <h2>架构一览</h2>
       <div class="arch">
-        <svg viewBox="0 0 880 200" role="img" aria-label="架构：本地知识库 → 索引层 → 检索 → 查询入口">
+        <svg
+          viewBox="0 0 880 200"
+          role="img"
+          aria-label="架构：本地知识库 → 索引层 → 检索 → 查询入口"
+        >
           <defs>
-            <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+            <marker
+              id="arrow"
+              viewBox="0 0 10 10"
+              refX="9"
+              refY="5"
+              markerWidth="7"
+              markerHeight="7"
+              orient="auto-start-reverse"
+            >
               <path d="M 0 0 L 10 5 L 0 10 z" fill="#5aa2ff"></path>
             </marker>
           </defs>
           <!-- 本地知识库 -->
-          <rect x="10" y="60" width="180" height="80" rx="12" fill="#1c2438" stroke="#2a3450"></rect>
-          <text x="100" y="92" text-anchor="middle" fill="#e8ecf4" font-size="15" font-weight="600">本地知识库</text>
-          <text x="100" y="116" text-anchor="middle" fill="#9aa7bd" font-size="12">Markdown / PDF / Office</text>
-          <text x="100" y="132" text-anchor="middle" fill="#9aa7bd" font-size="12">音视频 / txt / ipynb / xmind</text>
+          <rect
+            x="10"
+            y="60"
+            width="180"
+            height="80"
+            rx="12"
+            fill="#1c2438"
+            stroke="#2a3450"
+          ></rect>
+          <text x="100" y="92" text-anchor="middle" fill="#e8ecf4" font-size="15" font-weight="600">
+            本地知识库
+          </text>
+          <text x="100" y="116" text-anchor="middle" fill="#9aa7bd" font-size="12">
+            Markdown / PDF / Office
+          </text>
+          <text x="100" y="132" text-anchor="middle" fill="#9aa7bd" font-size="12">
+            音视频 / txt / ipynb / xmind
+          </text>
           <!-- 索引层 -->
-          <rect x="250" y="60" width="180" height="80" rx="12" fill="#1c2438" stroke="#2a3450"></rect>
-          <text x="340" y="92" text-anchor="middle" fill="#e8ecf4" font-size="15" font-weight="600">索引层</text>
-          <text x="340" y="116" text-anchor="middle" fill="#9aa7bd" font-size="12">SQLite：全文索引</text>
+          <rect
+            x="250"
+            y="60"
+            width="180"
+            height="80"
+            rx="12"
+            fill="#1c2438"
+            stroke="#2a3450"
+          ></rect>
+          <text x="340" y="92" text-anchor="middle" fill="#e8ecf4" font-size="15" font-weight="600">
+            索引层
+          </text>
+          <text x="340" y="116" text-anchor="middle" fill="#9aa7bd" font-size="12">
+            SQLite：全文索引
+          </text>
           <text x="340" y="132" text-anchor="middle" fill="#9aa7bd" font-size="12">+ 向量嵌入</text>
           <!-- 检索 -->
-          <rect x="490" y="60" width="180" height="80" rx="12" fill="#1c2438" stroke="#2a3450"></rect>
-          <text x="580" y="92" text-anchor="middle" fill="#e8ecf4" font-size="15" font-weight="600">检索</text>
-          <text x="580" y="116" text-anchor="middle" fill="#9aa7bd" font-size="12">混合召回（语义 + BM25）</text>
-          <text x="580" y="132" text-anchor="middle" fill="#9aa7bd" font-size="12">RRF 融合排序</text>
+          <rect
+            x="490"
+            y="60"
+            width="180"
+            height="80"
+            rx="12"
+            fill="#1c2438"
+            stroke="#2a3450"
+          ></rect>
+          <text x="580" y="92" text-anchor="middle" fill="#e8ecf4" font-size="15" font-weight="600">
+            检索
+          </text>
+          <text x="580" y="116" text-anchor="middle" fill="#9aa7bd" font-size="12">
+            混合召回（语义 + BM25）
+          </text>
+          <text x="580" y="132" text-anchor="middle" fill="#9aa7bd" font-size="12">
+            RRF 融合排序
+          </text>
           <!-- 查询入口 -->
-          <rect x="730" y="60" width="140" height="80" rx="12" fill="#1c2438" stroke="#5aa2ff"></rect>
-          <text x="800" y="92" text-anchor="middle" fill="#e8ecf4" font-size="15" font-weight="600">查询入口</text>
-          <text x="800" y="116" text-anchor="middle" fill="#9aa7bd" font-size="12">CLI：bmd "…"</text>
-          <text x="800" y="132" text-anchor="middle" fill="#9aa7bd" font-size="12">演示页 GET /search?q=</text>
+          <rect
+            x="730"
+            y="60"
+            width="140"
+            height="80"
+            rx="12"
+            fill="#1c2438"
+            stroke="#5aa2ff"
+          ></rect>
+          <text x="800" y="92" text-anchor="middle" fill="#e8ecf4" font-size="15" font-weight="600">
+            查询入口
+          </text>
+          <text x="800" y="116" text-anchor="middle" fill="#9aa7bd" font-size="12">
+            CLI：bmd "…"
+          </text>
+          <text x="800" y="132" text-anchor="middle" fill="#9aa7bd" font-size="12">
+            演示页 GET /search?q=
+          </text>
           <!-- 连线 -->
-          <line x1="190" y1="100" x2="244" y2="100" stroke="#5aa2ff" stroke-width="2" marker-end="url(#arrow)"></line>
-          <line x1="430" y1="100" x2="484" y2="100" stroke="#5aa2ff" stroke-width="2" marker-end="url(#arrow)"></line>
-          <line x1="670" y1="100" x2="724" y2="100" stroke="#5aa2ff" stroke-width="2" marker-end="url(#arrow)"></line>
+          <line
+            x1="190"
+            y1="100"
+            x2="244"
+            y2="100"
+            stroke="#5aa2ff"
+            stroke-width="2"
+            marker-end="url(#arrow)"
+          ></line>
+          <line
+            x1="430"
+            y1="100"
+            x2="484"
+            y2="100"
+            stroke="#5aa2ff"
+            stroke-width="2"
+            marker-end="url(#arrow)"
+          ></line>
+          <line
+            x1="670"
+            y1="100"
+            x2="724"
+            y2="100"
+            stroke="#5aa2ff"
+            stroke-width="2"
+            marker-end="url(#arrow)"
+          ></line>
           <!-- 数据流标注 -->
           <text x="217" y="88" text-anchor="middle" fill="#7ee0b8" font-size="11">索引</text>
           <text x="457" y="88" text-anchor="middle" fill="#7ee0b8" font-size="11">查询</text>
@@ -170,7 +375,9 @@
       <h2>截图</h2>
       <figure>
         <img src="./assets/01-search-home.png" alt="bmd 演示搜索首页" loading="lazy" />
-        <figcaption>搜索首页：输入关键词即可搜索本地知识库（演示语料来自仓内 fixtures）。</figcaption>
+        <figcaption>
+          搜索首页：输入关键词即可搜索本地知识库（演示语料来自仓内 fixtures）。
+        </figcaption>
       </figure>
       <figure>
         <img src="./assets/02-search-results.png" alt="bmd 演示搜索结果页" loading="lazy" />
@@ -183,7 +390,12 @@
 
       <h2>演示录屏</h2>
       <figure>
-        <video controls preload="metadata" poster="./assets/02-search-results.png" src="./assets/demo.mp4"></video>
+        <video
+          controls
+          preload="metadata"
+          poster="./assets/02-search-results.png"
+          src="./assets/demo.mp4"
+        ></video>
         <figcaption>约 2–3 分钟的完整演示录屏：索引、搜索与健康检查。</figcaption>
       </figure>
 
@@ -191,11 +403,16 @@
       <pre><code>npm ci
 npm run build
 node dist/src/cli.js search "关键词"</code></pre>
-      <p class="lede">更多用法（<code>reindex</code> / <code>watch</code> / <code>serve</code> / 过滤参数）见仓库 README。</p>
+      <p class="lede">
+        更多用法（<code>reindex</code> / <code>watch</code> / <code>serve</code> / 过滤参数）见仓库
+        README。
+      </p>
 
       <footer class="foot">
         <p>
-          源码与文档：<a href="https://github.com/star-nebula/beyond-md">github.com/star-nebula/beyond-md</a>
+          源码与文档：<a href="https://github.com/star-nebula/beyond-md"
+            >github.com/star-nebula/beyond-md</a
+          >
         </p>
         <p>演示语料来自仓内 <code>test/fixtures/vault</code>（12 篇小笔记），非真实笔记。</p>
       </footer>
