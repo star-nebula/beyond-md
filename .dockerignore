@@ -1,0 +1,39 @@
+# Build and runtime artifacts that must not enter the demo image.
+node_modules
+dist
+coverage
+.git
+.gitignore
+.gitmodules
+.gitattributes
+.worktrees
+.github
+eval/results
+reports
+.venv
+legacy-python
+obsidian-plugin
+
+# Never bake secrets or local environment files into the image.
+.env
+.env.*
+*.pem
+*.key
+
+# Local index / cache / database artifacts (the image builds its own).
+*.db
+*.db-shm
+*.db-wal
+.bmd.db*
+.bmd.lock*
+.bmd.db-*
+
+# Screenshots / recordings are documentation, not runtime assets.
+demo/screenshots
+demo/recording
+
+# Editor / OS noise.
+.vscode
+.idea
+.DS_Store
+Thumbs.db

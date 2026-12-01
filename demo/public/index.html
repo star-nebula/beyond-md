@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>bmd 演示 · 本地混合检索</title>
+    <link rel="stylesheet" href="/style.css" />
+  </head>
+  <body>
+    <header class="topbar">
+      <div class="brand">
+        <span class="logo">bmd</span>
+        <span class="tagline">beyond-md · 本地混合检索演示</span>
+      </div>
+      <span class="env" id="corpusLabel" title="演示语料">示例语料</span>
+    </header>
+
+    <main class="page">
+      <section class="search-card">
+        <h1>搜一搜你的知识库</h1>
+        <p class="subtitle">
+          语义 + 全文混合检索（中文 / 英文 / 俄文均可）。演示语料来自仓库
+          <code>test/fixtures/vault</code>。
+        </p>
+        <form id="searchForm" class="search-row" autocomplete="off">
+          <input
+            id="q"
+            name="q"
+            type="search"
+            placeholder="输入关键词，例如：笔记、知识管理、sqlite"
+            maxlength="200"
+            aria-label="搜索关键词"
+          />
+          <button id="searchBtn" type="submit">搜索</button>
+        </form>
+        <div class="examples" id="examples">
+          <span>试试：</span>
+          <button type="button" class="chip" data-q="笔记">笔记</button>
+          <button type="button" class="chip" data-q="知识管理">知识管理</button>
+          <button type="button" class="chip" data-q="sqlite 索引">sqlite 索引</button>
+          <button type="button" class="chip" data-q="second brain">second brain</button>
+        </div>
+      </section>
+
+      <section class="status" id="status" hidden></section>
+
+      <section class="results" id="results" hidden>
+        <div class="results-head">
+          <span id="resultsCount"></span>
+          <span id="resultsMeta" class="muted"></span>
+        </div>
+        <ol class="result-list" id="resultList"></ol>
+      </section>
+
+      <section class="empty" id="empty" hidden>
+        <p>没有找到匹配的内容，换个关键词试试。</p>
+      </section>
+    </main>
+
+    <footer class="footer">
+      <span
+        >演示服务：每次查询调用一次 bmd CLI，仅保留 path / title / snippet / score / source / rank
+        字段。</span
+      >
+      <span class="muted">不要在生产环境直接暴露。</span>
+    </footer>
+
+    <script src="/app.js"></script>
+  </body>
+</html>
