@@ -11,13 +11,19 @@
 
 FROM node:22-bookworm-slim
 
+# Optional registry override for restricted networks
+# (e.g. NPM_REGISTRY=https://registry.npmmirror.com). Unset keeps npm's default
+# registry; package-lock integrity hashes are still enforced either way.
+# Declared before the first RUN so both `npm install -g npm` and `npm ci` see it.
+ARG NPM_REGISTRY=""
+
 # npm 12.2.0 is pinned by package.json devEngines; the image ships an older npm,
 # so upgrade it before install. HUSKY / CI keep the repo's prepare scripts quiet.
 ENV DEBIAN_FRONTEND=noninteractive \
     HUSKY=0 \
     CI=1
 
-RUN npm install -g npm@12.2.0
+RUN npm install -g npm@12.2.0 ${NPM_REGISTRY:+--registry="$NPM_REGISTRY"}
 
 WORKDIR /app
 
@@ -25,10 +31,6 @@ WORKDIR /app
 #    hooks; native binaries that need no build (better-sqlite3 prebuilds,
 #    sqlite-vec / sherpa-onnx-node platform packages) are shipped in the tarballs.
 COPY package.json package-lock.json ./
-# Optional registry override for restricted networks
-# (e.g. NPM_REGISTRY=https://registry.npmmirror.com). Unset keeps npm's default
-# registry; package-lock integrity hashes are still enforced either way.
-ARG NPM_REGISTRY=""
 RUN npm ci --ignore-scripts ${NPM_REGISTRY:+--registry="$NPM_REGISTRY"}
 
 # 2) onnxruntime-node (the embedding backend) needs its own postinstall to fetch

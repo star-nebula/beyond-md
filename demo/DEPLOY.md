@@ -11,4 +11,4 @@
 
 - 模型下载：`docker compose build` 时传 `HF_ENDPOINT=https://hf-mirror.com`（默认仍是 huggingface.co）。
 - npm 源：传 `NPM_REGISTRY=https://registry.npmmirror.com`（默认仍是 registry.npmjs.org，锁文件校验不变）。
-- 大文件仍被中断时，可在网络稳定的机器上准备离线种子：把 `~/.cache/huggingface/Xenova/multilingual-e5-small` 复制到 `demo/.model-cache/Xenova/`。构建时 Dockerfile 检测到该目录会直接拷入镜像并跳过下载；该目录已被 `.gitignore` 忽略，不入库。
+- 大文件仍被中断时，可在网络稳定的机器上准备离线种子：把 `~/.cache/huggingface/Xenova/multilingual-e5-small` 复制到 `demo/.model-cache/Xenova/`。构建时 Dockerfile 检测到该目录会直接拷入镜像并跳过下载；该目录已被 `.gitignore` 忽略，不入库。因此干净 clone 里没有离线种子，默认会在构建期下载约 130 MB；只有按上述步骤准备过种子的构建机才免下载。

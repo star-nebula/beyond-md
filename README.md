@@ -33,7 +33,7 @@ bmd serve --stop            # 停掉查询服务
 docker compose up --build      # 构建镜像并起 demo，监听 http://localhost:8080
 ```
 
-镜像基于 `node:22-bookworm-slim`，构建期会自动：`npm ci` → `npm run build` → 把 `test/fixtures/vault` 复制成可写的 `/data/vault` → 跑一次真实查询预热（下载约 130 MB 的 `Xenova/multilingual-e5-small` 嵌入模型并把 `.bmd.db` 建好）。容器起来即有模型、有索引。
+镜像基于 `node:22-bookworm-slim`，构建期会自动：`npm ci` → `npm run build` → 把 `test/fixtures/vault` 复制成可写的 `/data/vault` → 跑一次真实查询预热（干净 clone 无离线种子，默认下载约 130 MB 的 `Xenova/multilingual-e5-small` 嵌入模型并把 `.bmd.db` 建好；若已在构建机按 `demo/DEPLOY.md` 准备离线种子则跳过下载）。容器起来即有模型、有索引。
 
 ### 本机直接起（不用 Docker）
 
