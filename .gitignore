@@ -64,3 +64,7 @@ eval/results/*.log
 
 # The tracked plugin is an independent repository, outside utility analysis.
 /obsidian-plugin/
+
+# GitHub Pages 静态演示页（docs/ 为 Pages 根，需纳入版本管理）
+!docs/
+!docs/**

@@ -25,6 +25,58 @@ bmd serve --status          # 服务是否在跑（JSON；running=false 时退�
 bmd serve --stop            # 停掉查询服务
 ```
 
+## 演示（Demo）
+
+一个**最小演示 HTTP 层**（`demo/`），把 CLI 包成一个本机浏览器可访问的搜索页，方便一键体验，也可容器化后临时放到公网。它只是演示：无鉴权、无 TLS，**不要当作生产服务直接暴露**。
+
+### 容器一键起（推荐）
+
+```bash
+docker compose up --build      # 构建镜像并起 demo，监听 http://localhost:8080
+```
+
+镜像基于 `node:22-bookworm-slim`，构建期会自动：`npm ci` → `npm run build` → 把 `test/fixtures/vault` 复制成可写的 `/data/vault` → 跑一次真实查询预热（下载约 130 MB 的 `Xenova/multilingual-e5-small` 嵌入模型并把 `.bmd.db` 建好）。容器起来即有模型、有索引。
+
+### 本机直接起（不用 Docker）
+
+```bash
+npm run build                                          # 先构建 dist/src/cli.js
+# 把示例语料复制成可写副本（CLI 会把 .bmd.db 写进 vault 目录）
+cp -r test/fixtures/vault "$TEMP/bmd-demo-vault"
+DEMO_VAULT="$TEMP/bmd-demo-vault" node demo/server.mjs   # 默认 http://localhost:8080
+```
+
+- 端口：`DEMO_PORT`（默认 `8080`）。
+- 语料：`DEMO_VAULT`（**必填**，启动即校验存在、是目录、可写；只会读取 `.md` 等文件，索引写在其中的 `.bmd.db*`）。
+- CLI 路径：`DEMO_CLI`（默认 `dist/src/cli.js`，相对仓库根）。
+- 示例语料来自仓库内 `test/fixtures/vault`（12 篇小笔记，24 KB），容器里位于 `/data/vault`。
+
+### 路由
+
+| 路由                           | 说明                                                            |
+| ------------------------------ | --------------------------------------------------------------- |
+| `GET /`                        | 中文搜索页（`demo/public/`，原生 JS，无 CDN / 框架 / 外链字体） |
+| `GET /search?q=<词>&limit=<n>` | 返回 `application/json`，body 直接是 CLI 的 JSON 数组           |
+| `GET /healthz`                 | 返回 `{"ok":true,"corpus":"<语料路径>"}`                        |
+| `GET /app.js`、`/style.css`    | 静态资源                                                        |
+| 其它                           | 404 JSON                                                        |
+
+参数校验：`q` 为空或超过 200 字符 → `400`；`limit` 不是 1..50 的整数 → `400`；单次查询超时 60s 或 CLI 非零退出 → `502`（JSON `error` 带 stderr 前 2000 字）。同一时刻最多 2 个 CLI 子进程，超出排队。
+
+**字段裁剪说明**：CLI 的 `--json` 原本字段很多（tags / aliases / scores / anchors / links …）。演示层只保留 `path / title / snippet / score / source` 五个字段并**保留原始 `rank`**，响应头 `X-Bmd-Trimmed-Fields` 也会标出裁剪范围。排序与分数完全来自 CLI，未改检索逻辑。
+
+### 示例查询
+
+```bash
+curl -s localhost:8080/healthz
+curl -s "localhost:8080/search?q=笔记&limit=3" | node -e "let s='';process.stdin.on('data',d=>s+=d).on('end',()=>console.log(JSON.parse(s).length,'条'))"
+curl -s "localhost:8080/search?q=知识管理&limit=5"
+```
+
+### 发布到公网
+
+见 [`demo/DEPLOY.md`](demo/DEPLOY.md)（**仅步骤，需用户点头后再执行**，不得擅自发布）。
+
 ## 本地查询服务（`serve`）
 
 搜索默认走一个常驻进程，省掉每次查询的启动与模型加载：
