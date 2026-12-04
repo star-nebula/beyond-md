@@ -484,8 +484,11 @@ program
       await init();
       cliIndexer.start();
       registerWatcher(process.pid);
+      // Kept referenced on purpose: between this point and chokidar's first
+      // persistent watcher (hundreds of ms), the run loop would otherwise drain
+      // and exit 0 — a detached watcher would die before it ever saw a change.
+      // `stop` below exits the process explicitly, so nothing leaks.
       const heartbeat = setInterval(heartbeatWatcher, 15_000);
-      heartbeat.unref();
       let closing = false;
       const stop = () => {
         if (closing) return;
