@@ -1,6 +1,7 @@
 import { Command } from 'commander';
 import { readPackageVersion } from '../runtime/package-version.js';
 import { readServeStatus, startDetachedServe, stopServe } from '../runtime/serve-state.js';
+import { ensureWatcherRunningForSearch } from '../runtime/watcher-state.js';
 import type { SearchResult } from '../search/searcher.js';
 import { writeSearchOutcome } from './search-emit.js';
 import { buildSearchRequest, type SearchFlagInput } from './search-request.js';
@@ -104,6 +105,9 @@ export function registerSearchCommands(program: Command, options: { light: boole
     .action(async (queries: string[], opts: SearchFlags) => {
       const dbPath = program.opts<{ db?: string }>().db;
       const vaultPath = await resolveVault(dbPath);
+      // Keep the index fresh as a side effect of querying: one cheap liveness
+      // check per query, a throttled detached spawn when it died. Fails silent.
+      ensureWatcherRunningForSearch();
       const request = buildSearchRequest({
         queries,
         path: opts.path,

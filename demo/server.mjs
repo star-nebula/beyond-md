@@ -114,8 +114,10 @@ function runCliSearch(query, limit) {
           ...process.env,
           OBSIDIAN_VAULT_PATH: vaultRoot,
           // Force the in-process search path: the named-pipe query service is a
-          // Windows-only optimisation and irrelevant (and risky) in a demo.
+          // Windows-only optimisation and irrelevant (and risky) in a demo. The
+          // background watcher is equally out of scope for a demo vault.
           BMD_SERVE_DISABLED: '1',
+          BMD_WATCH_DISABLED: '1',
         },
         windowsHide: true,
       });
