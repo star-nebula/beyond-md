@@ -116,6 +116,20 @@ export function countParseFailures(): number {
     .get() as number;
 }
 
+/**
+ * How many notes the index currently holds, i.e. whether the freshly spawned
+ * watcher has committed its first batch yet. Callers outside storage use this
+ * instead of opening the database themselves, and a connection that cannot be
+ * opened yet (schema still migrating, watcher mid-write) simply counts as zero.
+ */
+export function countIndexedNotes(): number {
+  try {
+    return getDb().prepare('SELECT COUNT(*) AS c FROM notes').pluck().get() as number;
+  } catch {
+    return 0;
+  }
+}
+
 export function countVaultFilesByType(paths: readonly string[]): Map<string, number> {
   const counts = new Map<string, number>();
   for (const path of paths) {
