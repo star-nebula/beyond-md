@@ -39,6 +39,41 @@ function runInstalledCli(cli, env, args) {
 }
 
 /**
+ * The packaged query commands auto-spawn a detached `bmd watch` (BMD-43) whose cwd is
+ * this vault, and Windows refuses to delete a directory that is still a live process's
+ * working directory or that still maps a native module loaded by such a process. Stop
+ * the watcher through the same installed CLI this smoke exercised, then wait for the
+ * process to be gone.
+ */
+function stopDetachedWatcher(cli, env) {
+  const before = runInstalledCli(cli, env, ['watch', '--status']);
+  const beforeOutput = String(before.stdout ?? '').trim();
+  let pid;
+  try {
+    pid = JSON.parse(beforeOutput).pid;
+  } catch {
+    pid = undefined;
+  }
+  if (!Number.isInteger(pid)) {
+    console.log(`  cleanup: watch --status -> ${beforeOutput}`);
+    return;
+  }
+  const stopped = runInstalledCli(cli, env, ['watch', '--stop']);
+  process.stdout.write(`  cleanup: ${String(stopped.stdout ?? '').trim()}\n`);
+  const deadline = Date.now() + 15_000;
+  while (Date.now() < deadline) {
+    try {
+      process.kill(pid, 0);
+    } catch {
+      break;
+    }
+    sleepSync(100);
+  }
+  const after = runInstalledCli(cli, env, ['watch', '--status']);
+  console.log(`  cleanup: watch --status -> ${String(after.stdout ?? '').trim()}`);
+}
+
+/**
  * The packaged search command auto-spawns a detached `bmd serve --run` whose cwd is
  * this vault (src/runtime/serve-state.ts), and Windows refuses to delete a directory
  * that is still a live process's working directory. Stop that service through the
@@ -93,6 +128,7 @@ export async function smokeProcess(packageRoot, inheritedEnv = process.env) {
   const cli = path.join(packageRoot, 'dist/src/cli.js');
   const env = {
     ...localModelEnv(inheritedEnv),
+    BMD_WATCH_DISABLED: '1',
     OBSIDIAN_VAULT_PATH: root,
     XDG_CACHE_HOME: path.join(root, '.cache'),
     OBSIDIAN_PREFIX: '',
@@ -185,6 +221,7 @@ export async function smokeProcess(packageRoot, inheritedEnv = process.env) {
     primaryError = error;
   }
   try {
+    stopDetachedWatcher(cli, env);
     stopDetachedServe(cli, env);
     removeVault(root);
   } catch (cleanupError) {
