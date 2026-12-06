@@ -192,6 +192,7 @@ for (const dir of [artifactsDir, globalPrefix, cacheHome, temporaryRoot, npmCach
 
 const smokeEnv = {
   ...process.env,
+  BMD_WATCH_DISABLED: '1',
   TMPDIR: temporaryRoot,
   TMP: temporaryRoot,
   TEMP: temporaryRoot,
@@ -380,5 +381,103 @@ try {
   console.log('  repeated failure -> one attempt retained, actionable diagnostics');
   console.log('  force reinstall -> new sentinel, second marker, and recovered binding');
 } finally {
-  rmSync(smokeRoot, { recursive: true, force: true });
+  stopDetachedDaemons(smokeRoot, temporaryRoot);
+  removeWithBackoff(smokeRoot);
 }
+
+/**
+ * BMD-43 packaged queries auto-spawn detached `bmd watch` (and the serve transport may
+ * leave a detached `serve --run`) whose cwd is a vault inside the smoke temp tree, and
+ * Windows refuses to delete a directory that still maps a native module loaded by a
+ * live process (better-sqlite3's win32-x64.node). Before removing the tree, stop every
+ * daemon recorded under the smoke's temp roots via the packaged CLI, then wait until
+ * the recorded pid is gone.
+ */
+function stopDetachedDaemons(smokeRoot, temporaryRoot) {
+  const packageRoot = path.join(smokeRoot, 'global', 'node_modules', 'beyond-md');
+  const cli = path.join(packageRoot, 'dist', 'src', 'cli.js');
+  const daemons = new Map();
+  const collectStateFiles = (root, suffix) => {
+    if (!existsSync(root)) return;
+    for (const file of listFiles(root)) {
+      if (!file.endsWith(suffix)) continue;
+      try {
+        const pid = JSON.parse(readFileSync(file, 'utf-8')).pid;
+        if (Number.isInteger(pid)) daemons.set(file, pid);
+      } catch {
+        // Unreadable state file: nothing to stop.
+      }
+    }
+  };
+  collectStateFiles(temporaryRoot, '.bmd.db-watch.json');
+  collectStateFiles(path.join(temporaryRoot, 'bmd-serve'), '.json');
+  for (const [file, pid] of daemons) {
+    process.stderr.write(`cleanup: stopping daemon (pid ${String(pid)}) recorded at ${file}\n`);
+    try {
+      process.kill(pid);
+    } catch {
+      // Already gone.
+    }
+  }
+  if (existsSync(cli)) {
+    // Belt and braces: the packaged CLI clears state a stray daemon may hold or re-create.
+    for (const vault of vaultRoots(temporaryRoot)) {
+      const daemonEnv = { ...smokeEnv, OBSIDIAN_VAULT_PATH: vault, BMD_WATCH_DISABLED: '1' };
+      for (const args of [
+        ['watch', '--stop'],
+        ['serve', '--stop'],
+      ]) {
+        try {
+          run(process.execPath, [cli, ...args], { env: daemonEnv });
+        } catch (error) {
+          process.stderr.write(
+            `cleanup: ${args.join(' ')} under ${vault} warned: ${error.message}\n`,
+          );
+        }
+      }
+    }
+  }
+  if (daemons.size === 0) return;
+  const deadline = Date.now() + 15_000;
+  while (Date.now() < deadline && [...daemons.values()].some((pid) => pidAlive(pid))) {
+    sleepSync(100);
+  }
+  for (const pid of daemons.values()) {
+    if (pidAlive(pid)) process.stderr.write(`cleanup: daemon pid ${String(pid)} survived\n`);
+  }
+}
+
+function pidAlive(pid) {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function vaultRoots(root) {
+  if (!existsSync(root)) return [];
+  return listFiles(root)
+    .filter((file) => file.endsWith('.bmd.db'))
+    .map((file) => path.dirname(file));
+}
+
+/** rmSync with bounded backoff, so a dying daemon's cwd handle cannot wedge the smoke. */
+function removeWithBackoff(root) {
+  const deadline = Date.now() + 15_000;
+  for (;;) {
+    try {
+      rmSync(root, { recursive: true, force: true });
+      return;
+    } catch (error) {
+      const code = error?.code;
+      const retriable = code === 'EPERM' || code === 'EBUSY' || code === 'ENOTEMPTY';
+      if (!retriable || Date.now() > deadline) throw error;
+      sleepSync(100);
+    }
+  }
+}
+
+/** Synchronous sleep (shared pattern with scripts/smoke-process.mjs). */
+const sleepSync = (ms) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
