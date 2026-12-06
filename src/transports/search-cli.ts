@@ -1,13 +1,82 @@
 import { Command } from 'commander';
+import { existsSync } from 'node:fs';
+import { setTimeout as sleep } from 'node:timers/promises';
+import { config } from '../runtime/config.js';
 import { readPackageVersion } from '../runtime/package-version.js';
 import { readServeStatus, startDetachedServe, stopServe } from '../runtime/serve-state.js';
 import { ensureWatcherRunningForSearch } from '../runtime/watcher-state.js';
 import type { SearchResult } from '../search/searcher.js';
+import { countIndexedNotes, scanVaultSources } from '../storage/index-report.js';
 import { writeSearchOutcome } from './search-emit.js';
+import type { SearchInvocation } from './search-invocation.js';
 import { buildSearchRequest, type SearchFlagInput } from './search-request.js';
 import { requestServiceSearch } from './serve-client.js';
 
 const version = readPackageVersion();
+
+/**
+ * Waiting window for the watcher this query just started on a vault with no
+ * index yet. A fresh-vault query answers from an empty database and the
+ * daemon's initial index pass needs a few seconds. Bounded: beyond the window
+ * the original (empty) result stands and the caller is told to retry.
+ */
+const FIRST_INDEX_WAIT_MS = 5_000;
+const FIRST_INDEX_POLL_MS = 250;
+
+/**
+ * True once the freshly spawned watcher has committed its first notes. The
+ * query pipeline has already opened the database by the time this runs, so the
+ * count usually rides the open connection and every hiccup counts as "not
+ * ready" rather than failing the query.
+ */
+function firstIndexReady(): boolean {
+  if (!existsSync(config.dbPath)) return false;
+  return countIndexedNotes() > 0;
+}
+
+/**
+ * The vault-side spawn gate for a database that does not exist yet: at least
+ * one file the indexer would accept, under the vault's real ignore rules. This
+ * is `scanVaultSources` — the same walk the status panel uses — so the decision
+ * shares the indexer's own notion of an indexable file rather than keeping a
+ * private copy. Guarded so a vault that cannot even be scanned stays quiet,
+ * like every other failure on this path.
+ */
+function vaultHasIndexableSources(): boolean {
+  try {
+    return scanVaultSources(config.vaultPath).length > 0;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * When this query spawned the watcher for a first run, wait — briefly — for the
+ * initial index, then answer the same query once more so the first search on a
+ * new vault finds its notes instead of an empty database. On timeout the
+ * original results stand. Only fresh vaults take this path: an existing
+ * database never waits and never re-runs, whatever the watcher did.
+ */
+async function waitForFirstIndex(
+  request: { invocation: SearchInvocation },
+  original: SearchResult[],
+): Promise<SearchResult[]> {
+  const deadline = Date.now() + FIRST_INDEX_WAIT_MS;
+  let ready = false;
+  while (Date.now() < deadline) {
+    if (firstIndexReady()) {
+      ready = true;
+      break;
+    }
+    await sleep(FIRST_INDEX_POLL_MS);
+  }
+  if (!ready) {
+    process.stderr.write('索引正在建立，请稍后重试\n');
+    return original;
+  }
+  const { runSearchInProcess } = await import('./search-command.js');
+  return runSearchInProcess(request.invocation);
+}
 
 /** Vault-bound config discovery, loaded on demand by every command's action. */
 async function resolveVault(dbPath: string | undefined): Promise<string> {
@@ -107,7 +176,7 @@ export function registerSearchCommands(program: Command, options: { light: boole
       const vaultPath = await resolveVault(dbPath);
       // Keep the index fresh as a side effect of querying: one cheap liveness
       // check per query, a throttled detached spawn when it died. Fails silent.
-      ensureWatcherRunningForSearch();
+      const watcherStart = await ensureWatcherRunningForSearch(vaultHasIndexableSources);
       const request = buildSearchRequest({
         queries,
         path: opts.path,
@@ -149,6 +218,9 @@ export function registerSearchCommands(program: Command, options: { light: boole
         const { failOnAmbiguousPath } = await import('./search-command.js');
         await failOnAmbiguousPath(error);
         throw error;
+      }
+      if (watcherStart.started && watcherStart.firstRun) {
+        results = await waitForFirstIndex(request, results);
       }
       for (const line of served?.diagnostics ?? []) process.stderr.write(line);
       const rendered = await renderOutcome(

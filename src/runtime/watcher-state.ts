@@ -187,21 +187,44 @@ export function startDetachedWatcher(): { started: boolean; pid?: number; messag
  * A spawn attempt is throttled through `.bmd.db-watch-spawn.json`: if the
  * watcher dies again inside the retry window, queries do not storm the machine
  * with new processes.
+ *
+ * The spawn condition does not require the database to exist: a fresh vault
+ * (no `.bmd.db` yet) spawns too, as long as it holds indexable files, so the
+ * first query kicks off the initial index instead of skipping it. Whether the
+ * vault is worth a watcher at all is the caller's judgement, passed in as the
+ * `shouldSpawn` callback: deciding that means walking the vault's indexable
+ * sources, and that walk lives below the storage boundary this module must not
+ * cross. The callback only runs for a fresh vault, so established vaults never
+ * pay for it. `started` reports whether *this*
+ * call spawned the watcher and `firstRun` whether the vault had no database
+ * yet — the search path uses both to wait for that first index (existing
+ * databases never wait, whatever the outcome here).
  */
-export function ensureWatcherRunningForSearch(): void {
-  if (process.env.BMD_WATCH_DISABLED === '1') return;
-  // A vault with no index yet has nothing to keep fresh: the first query builds
-  // the index in-process, and a watcher would only hold the half-built
-  // database open (same criterion as the serve side).
-  if (!existsSync(config.dbPath)) return;
+export interface WatcherSpawnOutcome {
+  /** This call actually spawned a detached watcher. */
+  started: boolean;
+  /** The vault had no `.bmd.db` when this call ran. */
+  firstRun: boolean;
+}
+
+const WATCHER_NOT_STARTED: WatcherSpawnOutcome = { started: false, firstRun: false };
+
+export async function ensureWatcherRunningForSearch(
+  shouldSpawn: () => boolean | Promise<boolean>,
+): Promise<WatcherSpawnOutcome> {
+  if (process.env.BMD_WATCH_DISABLED === '1') return WATCHER_NOT_STARTED;
+  const firstRun = !existsSync(config.dbPath);
+  if (firstRun && !(await shouldSpawn())) return WATCHER_NOT_STARTED;
   try {
-    if (readWatcherStatus().running) return;
+    if (readWatcherStatus().running) return { started: false, firstRun };
     const last = lastSpawnAttemptMs();
-    if (last !== null && Date.now() - last < spawnRetryMs()) return;
+    if (last !== null && Date.now() - last < spawnRetryMs()) return { started: false, firstRun };
     markSpawnAttempt();
-    startDetachedWatcher();
+    const result = startDetachedWatcher();
+    return { started: result.started, firstRun };
   } catch {
-    // The query itself must never pay for the watcher: any failure here stays
-    // silent and the search proceeds exactly as without this function.
+    // The query itself must never pay for the watcher — any failure here stays
+    // silent and the search proceeds exactly as it would have without this.
+    return WATCHER_NOT_STARTED;
   }
 }
