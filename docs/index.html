@@ -169,6 +169,16 @@
         margin-top: 6px;
         text-align: center;
       }
+      .feature {
+        margin: 22px 0;
+      }
+      .feature h3 {
+        margin: 0 0 6px;
+      }
+      .feature p {
+        color: var(--muted);
+        margin: 0 0 10px;
+      }
       video {
         width: 100%;
         height: auto;
@@ -388,16 +398,32 @@
         <figcaption>健康检查：<code>GET /healthz</code> 返回服务与语料状态。</figcaption>
       </figure>
 
-      <h2>演示录屏</h2>
-      <figure>
-        <video
-          controls
-          preload="metadata"
-          poster="./assets/02-search-results.png"
-          src="./assets/demo.mp4"
-        ></video>
-        <figcaption>约 2–3 分钟的完整演示录屏：索引、搜索与健康检查。</figcaption>
-      </figure>
+      <h2>功能演示（每条视频一个功能）</h2>
+      <section class="feature">
+        <h3>功能 1：建索引 reindex</h3>
+        <p>对本地知识库做一次索引：逐类统计后写入索引库，再跑一次只处理有变化的文件。</p>
+        <video controls preload="metadata" src="./assets/1-reindex.mp4"></video>
+      </section>
+      <section class="feature">
+        <h3>功能 2：混合检索 search（全文 / 语义 / 混合）</h3>
+        <p>同一个关键词分别用全文、语义、混合三种模式检索，对比命中结果与排序分数。</p>
+        <video controls preload="metadata" src="./assets/2-search-modes.mp4"></video>
+      </section>
+      <section class="feature">
+        <h3>功能 3：常驻查询服务 serve 与 /healthz</h3>
+        <p>后台起常驻查询服务并查看运行状态，再通过 HTTP 演示层的 /healthz 健康检查。</p>
+        <video controls preload="metadata" src="./assets/3-serve-healthz.mp4"></video>
+      </section>
+      <section class="feature">
+        <h3>功能 4：检查型子命令 outline / find / grep</h3>
+        <p>三个检查命令各跑一条：取文档大纲、按目录名查找、全库正则搜索并带上下文。</p>
+        <video controls preload="metadata" src="./assets/4-outline-find-grep.mp4"></video>
+      </section>
+      <section class="feature">
+        <h3>功能 5：索引覆盖与类型开关 report / types</h3>
+        <p>report 查看每类文件的索引覆盖，types --disable 关掉某类后对比 disabled 状态。</p>
+        <video controls preload="metadata" src="./assets/5-report-types.mp4"></video>
+      </section>
 
       <h2>本机怎么跑</h2>
       <pre><code>npm ci
