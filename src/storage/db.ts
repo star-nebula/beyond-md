@@ -1,6 +1,7 @@
 import Database from 'better-sqlite3';
 import { randomUUID } from 'node:crypto';
-import { statSync } from 'node:fs';
+import { mkdirSync, statSync } from 'node:fs';
+import path from 'node:path';
 import * as sqliteVec from 'sqlite-vec';
 import { parse as yamlParse, stringify as yamlStringify } from 'yaml';
 import { CONTENT_POLICY_IDENTITY, type SourcePart } from '../content/content-ignore.js';
@@ -547,6 +548,9 @@ export class IndexStorageError extends Error {
 
 export function openDb(): DB {
   closeDb();
+  // The index may live in a collected directory (`<vault>/.bmd`). Create it before
+  // SQLite opens the file, otherwise a first index on a migrated layout cannot start.
+  mkdirSync(path.dirname(config.dbPath), { recursive: true });
   const db = withSqliteNativeBinding(
     (options) => new Database(config.dbPath, { timeout: 250, ...options }),
   );

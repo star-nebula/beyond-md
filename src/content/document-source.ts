@@ -11,8 +11,9 @@ import { extractHtml } from './extractors/web.js';
 import { sourceExtension, sourceKindForPath, type SourceKind } from './source-formats.js';
 
 const CACHE_VERSION = 1;
-// Named under the `.bmd.db*` prefix so the only files bmd writes inside a vault
-// stay inside the documented runtime boundary.
+// Legacy cache directory name (vault root). When a `<bmdDir>` is configured
+// (e.g. `<vault>/.bmd`), the cache lives in `<bmdDir>/cache` instead. Both keep
+// the extraction cache inside bmd's own index boundary.
 const CACHE_DIRECTORY = '.bmd.db-cache';
 const HASH_CHUNK_BYTES = 1024 * 1024;
 
@@ -68,7 +69,8 @@ function contentHashFileSync(filePath: string): string {
 }
 
 function documentCacheDir(): string {
-  return path.join(config.vaultPath, CACHE_DIRECTORY);
+  const bmdDir = config.bmdDir;
+  return bmdDir ? path.join(bmdDir, 'cache') : path.join(config.vaultPath, CACHE_DIRECTORY);
 }
 
 function cachePath(hash: string): string {
