@@ -31,6 +31,34 @@ function walkUpFind(name: string): string | undefined {
   }
 }
 
+/** The vault that owns an index file: parent of a `.bmd` container, else the file's dir. */
+function vaultForDbFile(dbFile: string): string {
+  const parent = path.dirname(dbFile);
+  return path.basename(parent) === '.bmd' ? path.dirname(parent) : parent;
+}
+
+interface DiscoveredIndex {
+  dbFile: string;
+  vault: string;
+}
+
+/**
+ * Walk up from cwd to the nearest directory that owns an index. Recognises both
+ * the legacy `<dir>/.bmd.db` and the collected `<dir>/.bmd/.bmd.db`; the `.bmd`
+ * container must never be mistaken for the vault itself.
+ */
+function findIndexFromCwd(): DiscoveredIndex | undefined {
+  let dir = process.cwd();
+  while (true) {
+    for (const candidate of [path.join(dir, '.bmd', '.bmd.db'), path.join(dir, '.bmd.db')]) {
+      if (existsSync(candidate)) return { dbFile: candidate, vault: vaultForDbFile(candidate) };
+    }
+    const parent = path.dirname(dir);
+    if (parent === dir) return undefined;
+    dir = parent;
+  }
+}
+
 /** Select the vault; defaults are restored later from its actual database connection. */
 export function discoverConfig(dbPathOpt?: string): void {
   const explicitVault = process.env.OBSIDIAN_VAULT_PATH;
@@ -40,9 +68,13 @@ export function discoverConfig(dbPathOpt?: string): void {
   }
 
   let dbFile: string | undefined = dbPathOpt;
+  let discoveredVault: string | undefined;
   if (!dbFile) {
-    const vaultDir = walkUpFind('.bmd.db');
-    if (vaultDir) dbFile = path.join(vaultDir, '.bmd.db');
+    const found = findIndexFromCwd();
+    if (found) {
+      dbFile = found.dbFile;
+      discoveredVault = found.vault;
+    }
   }
 
   if (!dbFile) {
@@ -59,7 +91,8 @@ export function discoverConfig(dbPathOpt?: string): void {
 
   try {
     // A locator supplies only the target vault, never its provider or ignore defaults.
-    process.env.OBSIDIAN_VAULT_PATH = readVaultLocator(dbFile) || path.dirname(dbFile);
+    process.env.OBSIDIAN_VAULT_PATH =
+      readVaultLocator(dbFile) || discoveredVault || vaultForDbFile(dbFile);
   } catch {
     // DB unreadable — let normal startup errors surface without inventing a target.
   }

@@ -1,4 +1,5 @@
 import path from 'node:path';
+import { resolveBmdDir } from './bmd-dir.js';
 import { readVaultSettings } from './vault-settings.js';
 
 export const DEFAULT_RERANKER_MODEL = 'onnx-community/gte-multilingual-reranker-base';
@@ -63,10 +64,14 @@ export const config = {
     }
     return value;
   },
+  /** Directory holding the index artefacts, or undefined for the legacy vault-root layout. */
+  get bmdDir(): string | undefined {
+    return resolveBmdDir(this.vaultPath);
+  },
   get dbPath(): string {
-    const v = process.env.OBSIDIAN_VAULT_PATH;
-    if (!v) throw new Error('OBSIDIAN_VAULT_PATH environment variable is required');
-    return path.join(v, '.bmd.db');
+    const vault = this.vaultPath;
+    const dir = resolveBmdDir(vault);
+    return dir ? path.join(dir, '.bmd.db') : path.join(vault, '.bmd.db');
   },
   // internal defaults
   chunkContextFallback: 512,
