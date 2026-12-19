@@ -547,25 +547,127 @@ describe('CrossEncoderReranker.ensureLoaded failure', () => {
     assert.strictEqual(scores[1], 0);
   });
 
-  it('retries the load on the next call after a rejected loadPromise', async () => {
+  it('judges a load failure once per process and warns once with the original cause', async () => {
+    const stderr = vi.spyOn(process.stderr, 'write').mockImplementation(() => true);
+    try {
+      const r = new CrossEncoderReranker('mock-model');
+      let loadAttempts = 0;
+      const failure = new Error('model unavailable', { cause: new Error('Connect Timeout Error') });
+      (r as unknown as Record<string, unknown>)['_loadModel'] = () => {
+        loadAttempts++;
+        return Promise.reject(failure);
+      };
+
+      const first = await r.scoreAllWithStatus('q', [{ title: 'A', snippet: 'a' }]);
+      const second = await r.scoreAllWithStatus('q', [{ title: 'A', snippet: 'a' }]);
+      const third = await r.scoreAllWithStatus('q', [{ title: 'A', snippet: 'a' }]);
+
+      assert.strictEqual(loadAttempts, 1, 'later queries must replay the load failure');
+      for (const outcome of [first, second, third]) {
+        assert.deepStrictEqual(outcome.scores, [0]);
+        assert.equal(outcome.attempted, true);
+        assert.equal(outcome.applied, false);
+        assert.equal(
+          outcome.error,
+          'Error: model unavailable (cause: Connect Timeout Error)',
+          'the cached failure keeps the original cause',
+        );
+      }
+      assert.equal(r.status.attempted, true);
+      assert.equal(r.status.applied, false);
+      assert.equal(r.status.error, 'Error: model unavailable (cause: Connect Timeout Error)');
+
+      const warnings = stderr.mock.calls.filter((call) =>
+        call[0]?.toString().includes('[rerank] WARNING: rerank did not run'),
+      );
+      assert.strictEqual(warnings.length, 1, 'the failure is reported once, not per query');
+      const warning = warnings[0]?.[0]?.toString() ?? '';
+      assert.match(warning, /Cause: Error: model unavailable \(cause: Connect Timeout Error\)/);
+    } finally {
+      stderr.mockRestore();
+    }
+  });
+
+  it('keeps the same-process verdict after recovery but retries on a new instance', async () => {
+    const stderr = vi.spyOn(process.stderr, 'write').mockImplementation(() => true);
+    try {
+      let modelAvailable = false;
+      let loadAttempts = 0;
+      const loadModel = () => {
+        loadAttempts++;
+        if (!modelAvailable) return Promise.reject(new Error('model unavailable'));
+        return Promise.resolve(makeMockPipeline(() => 0.7));
+      };
+
+      const r = new CrossEncoderReranker('mock-model');
+      (r as unknown as Record<string, unknown>)['_loadModel'] = loadModel;
+      const first = await r.scoreAllWithStatus('q', [{ title: 'A', snippet: 'a' }]);
+      assert.equal(first.applied, false);
+
+      // The network recovers or the model is installed while the process runs.
+      modelAvailable = true;
+      const second = await r.scoreAllWithStatus('q', [{ title: 'A', snippet: 'a' }]);
+      assert.equal(second.applied, false, 'the same process keeps its failed verdict');
+      assert.strictEqual(loadAttempts, 1, 'no retry happens within the same process');
+
+      const restarted = new CrossEncoderReranker('mock-model');
+      (restarted as unknown as Record<string, unknown>)['_loadModel'] = loadModel;
+      const third = await restarted.scoreAllWithStatus('q', [{ title: 'A', snippet: 'a' }]);
+      assert.equal(third.applied, true, 'a new instance (next process) retries the load');
+      assert.strictEqual(loadAttempts, 2);
+      assert.ok(Math.abs(third.scores[0]! - 0.7) < 0.001);
+    } finally {
+      stderr.mockRestore();
+    }
+  });
+
+  it('shares one load and one warning across concurrent failing calls', async () => {
     const stderr = vi.spyOn(process.stderr, 'write').mockImplementation(() => true);
     try {
       const r = new CrossEncoderReranker('mock-model');
       let loadAttempts = 0;
       (r as unknown as Record<string, unknown>)['_loadModel'] = () => {
         loadAttempts++;
-        if (loadAttempts === 1) return Promise.reject(new Error('first load failed'));
-        return Promise.resolve(makeMockPipeline(() => 0.7));
+        return new Promise((_resolve, reject) =>
+          setTimeout(() => reject(new Error('model unavailable')), 10),
+        );
       };
 
-      const first = await r.scoreAllWithStatus('q', [{ title: 'A', snippet: 'a' }]);
-      assert.equal(first.applied, false);
-      assert.equal(r.status.applied, false);
+      const outcomes = await Promise.all([
+        r.scoreAllWithStatus('a', [{ title: 'A', snippet: 'a' }]),
+        r.scoreAllWithStatus('b', [{ title: 'B', snippet: 'b' }]),
+      ]);
+      assert.strictEqual(loadAttempts, 1);
+      assert.ok(outcomes.every((outcome) => !outcome.applied && outcome.attempted));
+      const warnings = stderr.mock.calls.filter((call) =>
+        call[0]?.toString().includes('[rerank] WARNING: rerank did not run'),
+      );
+      assert.strictEqual(warnings.length, 1);
+    } finally {
+      stderr.mockRestore();
+    }
+  });
 
-      const second = await r.scoreAllWithStatus('q', [{ title: 'A', snippet: 'a' }]);
-      assert.equal(second.applied, true);
-      assert.strictEqual(loadAttempts, 2, 'the rejected load must not be replayed from cache');
-      assert.ok(Math.abs(second.scores[0]! - 0.7) < 0.001);
+  it('keeps warning on every inference failure after the model loaded', async () => {
+    const stderr = vi.spyOn(process.stderr, 'write').mockImplementation(() => true);
+    try {
+      const r = new CrossEncoderReranker('mock-model');
+      (r as unknown as Record<string, unknown>)['pipeline'] =
+        // eslint-disable-next-line @typescript-eslint/require-await
+        async () => {
+          throw new Error('inference failed');
+        };
+
+      await r.scoreAllWithStatus('q', [{ title: 'A', snippet: 'a' }]);
+      await r.scoreAllWithStatus('q', [{ title: 'A', snippet: 'a' }]);
+      const warnings = stderr.mock.calls.filter((call) =>
+        call[0]?.toString().includes('[rerank] WARNING: rerank did not run'),
+      );
+      assert.strictEqual(
+        warnings.length,
+        2,
+        'only cached load failures are deduplicated, never inference errors',
+      );
     } finally {
       stderr.mockRestore();
     }
