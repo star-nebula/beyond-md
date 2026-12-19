@@ -67,4 +67,36 @@ describe.skipIf(cached === null)('default real GTE reranker', () => {
     assert.ok(new Set(scores).size > 1, 'scores must vary across documents');
     assert.ok(scores[0]! > Math.max(...scores.slice(1)), 'relevant document must rank first');
   });
+
+  it('gives a candidate the same score whether scored in a batch or alone', async () => {
+    const query = 'How do internal links connect notes?';
+    const candidates = [
+      { title: 'Relevant', snippet: 'Internal links connect related notes in a knowledge base.' },
+      { title: 'Bread', snippet: 'Bread is baked in an oven.' },
+      {
+        title: 'Long',
+        snippet: 'A long document about note taking and internal links. '.repeat(20),
+      },
+      { title: 'Weather', snippet: 'The weather forecast predicts rain tomorrow.' },
+      { title: 'Orchestra', snippet: 'The orchestra rehearsed a symphony.' },
+    ];
+
+    const batch = await reranker.scoreAllWithStatus(query, candidates);
+    if (!batch.applied) {
+      assert.fail(`reranker did not run: ${batch.error ?? 'unknown cause'}`);
+    }
+
+    for (const [index, candidate] of candidates.entries()) {
+      const single = await reranker.scoreAllWithStatus(query, [candidate]);
+      if (!single.applied) {
+        assert.fail(`reranker did not run: ${single.error ?? 'unknown cause'}`);
+      }
+      const batchScore = batch.scores[index]!;
+      const singleScore = single.scores[0]!;
+      assert.ok(
+        Math.abs(batchScore - singleScore) < 1e-5,
+        `candidate ${index} drifted: batch=${batchScore} solo=${singleScore}`,
+      );
+    }
+  });
 });
