@@ -248,7 +248,7 @@ describe('CrossEncoderReranker.ensureLoaded deduplication', () => {
 describe('CrossEncoderReranker._loadModel', () => {
   afterEach(() => vi.restoreAllMocks());
 
-  it('forwards query and document pairs with padding, truncation, and the default 128-token cap', async () => {
+  it('forwards each query and document pair with padding, truncation, and the default 128-token cap', async () => {
     const AutoTokenizer = await getMockedTokenizer();
     const AutoModelForSequenceClassification = await getMockedSequenceClassification();
     const tokenizerFn = vi.fn().mockReturnValue({ __encoded: true });
@@ -264,9 +264,18 @@ describe('CrossEncoderReranker._loadModel', () => {
 
     assert.deepStrictEqual(tokenizerFn.mock.calls, [
       [
-        ['first query', 'second query'],
+        ['first query'],
         {
-          text_pair: ['first document', 'second document'],
+          text_pair: ['first document'],
+          padding: true,
+          truncation: true,
+          max_length: 128,
+        },
+      ],
+      [
+        ['second query'],
+        {
+          text_pair: ['second document'],
           padding: true,
           truncation: true,
           max_length: 128,
@@ -298,9 +307,10 @@ describe('CrossEncoderReranker._loadModel', () => {
 
   it('returns a scoring function that extracts single-label logits', async () => {
     const AutoModelForSequenceClassification = await getMockedSequenceClassification();
-    const modelFn = vi.fn().mockResolvedValue({
-      logits: { data: new Float32Array([0.1, 0.9]), dims: [2, 1] },
-    });
+    const modelFn = vi
+      .fn()
+      .mockResolvedValueOnce({ logits: { data: new Float32Array([0.1]), dims: [1, 1] } })
+      .mockResolvedValueOnce({ logits: { data: new Float32Array([0.9]), dims: [1, 1] } });
     AutoModelForSequenceClassification.from_pretrained.mockResolvedValue(modelFn);
 
     const r = new CrossEncoderReranker('test-model');
@@ -319,9 +329,10 @@ describe('CrossEncoderReranker._loadModel', () => {
 
   it('returns a scoring function that extracts last-label logits for multi-label models', async () => {
     const AutoModelForSequenceClassification = await getMockedSequenceClassification();
-    const modelFn = vi.fn().mockResolvedValue({
-      logits: { data: new Float32Array([0.1, 0.2, 0.3, 0.4]), dims: [2, 2] },
-    });
+    const modelFn = vi
+      .fn()
+      .mockResolvedValueOnce({ logits: { data: new Float32Array([0.1, 0.2]), dims: [1, 2] } })
+      .mockResolvedValueOnce({ logits: { data: new Float32Array([0.3, 0.4]), dims: [1, 2] } });
     AutoModelForSequenceClassification.from_pretrained.mockResolvedValue(modelFn);
 
     const r = new CrossEncoderReranker('test-model');
@@ -333,29 +344,73 @@ describe('CrossEncoderReranker._loadModel', () => {
     ]);
 
     assert.strictEqual(result.length, 2);
-    // For batch 0, label 1 (index 1) = 0.2
+    // First pair: label 1 (index 1) = 0.2
     assert.ok(Math.abs(result[0]![0]!.score - 0.2) < 0.001);
-    // For batch 1, label 1 (index 3) = 0.4
+    // Second pair: label 1 (index 1) = 0.4
     assert.ok(Math.abs(result[1]![0]!.score - 0.4) < 0.001);
   });
 
-  it('falls back to 0 when logit data is missing for an index', async () => {
+  it('falls back to 0 when logit data is missing', async () => {
     const AutoModelForSequenceClassification = await getMockedSequenceClassification();
     const modelFn = vi.fn().mockResolvedValue({
-      logits: { data: new Float32Array([0.5]), dims: [2, 1] },
+      logits: { data: new Float32Array([]), dims: [1, 1] },
     });
     AutoModelForSequenceClassification.from_pretrained.mockResolvedValue(modelFn);
 
     const r = new CrossEncoderReranker('test-model');
     const scoreFn = await (r as unknown as { _loadModel: () => Promise<unknown> })._loadModel();
 
-    const result = await (scoreFn as ScoreFn)([
-      { text: 'q1', text_pair: 'doc1' },
-      { text: 'q2', text_pair: 'doc2' },
-    ]);
+    const result = await (scoreFn as ScoreFn)([{ text: 'q1', text_pair: 'doc1' }]);
 
-    assert.strictEqual(result[0]![0]!.score, 0.5);
-    assert.strictEqual(result[1]![0]!.score, 0);
+    assert.strictEqual(result[0]![0]!.score, 0);
+  });
+
+  it('scores candidates independently so padding or batch neighbors cannot drift scores', async () => {
+    const AutoTokenizer = await getMockedTokenizer();
+    const AutoModel = await getMockedAutoModel();
+    const tokenizerFn = vi
+      .fn()
+      .mockImplementation((queries: string[], options: { text_pair: string[] }) => {
+        const lengths = options.text_pair.map((pair) => pair.length);
+        const width = Math.max(...lengths);
+        const data = lengths.flatMap((length) => [
+          length,
+          ...Array<number>(width - length).fill(0),
+        ]);
+        return { input_ids: { data, dims: [queries.length, width] } };
+      });
+    AutoTokenizer.from_pretrained.mockResolvedValue(tokenizerFn);
+    AutoModel.from_pretrained.mockResolvedValue(
+      vi.fn().mockImplementation((encoded: { input_ids: { data: number[]; dims: number[] } }) => {
+        const batch = encoded.input_ids.dims[0] ?? 0;
+        const width = encoded.input_ids.dims[1] ?? 0;
+        // Models with tensor-wide dynamic quantization couple rows through the
+        // padded width and the other rows in the batch.
+        const data = new Float32Array(batch);
+        for (let row = 0; row < batch; row++) {
+          const ownTokens = encoded.input_ids.data[row * width] ?? 0;
+          data[row] = ownTokens + width * 0.5 + batch * 0.25;
+        }
+        return { logits: { data, dims: [batch, 1] } };
+      }),
+    );
+
+    const r = new CrossEncoderReranker('onnx-community/gte-multilingual-reranker-base');
+    const query = 'q';
+    const candidates = [
+      { title: 'A', chunkText: 'short', snippet: '' },
+      { title: 'B', chunkText: 'a much longer body of text', snippet: '' },
+      { title: 'C', chunkText: 'medium body', snippet: '' },
+    ];
+
+    const batched = await r.scoreAll(query, candidates);
+    for (const [index, candidate] of candidates.entries()) {
+      const solo = await r.scoreAll(query, [candidate]);
+      assert.ok(
+        Math.abs(batched[index]! - solo[0]!) < 1e-9,
+        `candidate ${index} drifted: batch=${batched[index]} solo=${solo[0]}`,
+      );
+    }
   });
 });
 
@@ -397,7 +452,10 @@ describe('GTE default reranker', () => {
     const tokenizerFn = vi.fn().mockReturnValue({ __encoded: true });
     AutoTokenizer.from_pretrained.mockResolvedValue(tokenizerFn);
     AutoModel.from_pretrained.mockResolvedValue(
-      vi.fn().mockResolvedValue({ logits: { data: new Float32Array([2, -3]), dims: [2, 1] } }),
+      vi
+        .fn()
+        .mockResolvedValueOnce({ logits: { data: new Float32Array([2]), dims: [1, 1] } })
+        .mockResolvedValueOnce({ logits: { data: new Float32Array([-3]), dims: [1, 1] } }),
     );
 
     const scores = await reranker.scoreAll('internal links', [
@@ -412,12 +470,18 @@ describe('GTE default reranker', () => {
     );
     assert.deepStrictEqual(tokenizerFn.mock.calls, [
       [
-        ['internal links', 'internal links'],
+        ['internal links'],
         {
-          text_pair: [
-            'Links\n\nUse internal links to connect notes',
-            'Bread\n\nBread is baked in an oven',
-          ],
+          text_pair: ['Links\n\nUse internal links to connect notes'],
+          padding: true,
+          truncation: true,
+          max_length: 256,
+        },
+      ],
+      [
+        ['internal links'],
+        {
+          text_pair: ['Bread\n\nBread is baked in an oven'],
           padding: true,
           truncation: true,
           max_length: 256,
@@ -428,10 +492,10 @@ describe('GTE default reranker', () => {
 
   it.each([
     { name: 'missing logits', logits: undefined },
-    { name: 'wrong label count', logits: { data: new Float32Array([2, -3, 4, 5]), dims: [2, 2] } },
-    { name: 'wrong batch count', logits: { data: new Float32Array([2]), dims: [1, 1] } },
-    { name: 'short data', logits: { data: new Float32Array([2]), dims: [2, 1] } },
-    { name: 'nonfinite data', logits: { data: new Float32Array([2, Number.NaN]), dims: [2, 1] } },
+    { name: 'wrong label count', logits: { data: new Float32Array([2, 3]), dims: [1, 2] } },
+    { name: 'wrong batch count', logits: { data: new Float32Array([2, 3]), dims: [2, 1] } },
+    { name: 'short data', logits: { data: new Float32Array([]), dims: [1, 1] } },
+    { name: 'nonfinite data', logits: { data: new Float32Array([Number.NaN]), dims: [1, 1] } },
   ])('falls back when GTE returns $name', async ({ logits }) => {
     const AutoModel = await getMockedAutoModel();
     AutoModel.from_pretrained.mockResolvedValue(vi.fn().mockResolvedValue({ logits }));

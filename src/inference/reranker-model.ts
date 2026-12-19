@@ -115,32 +115,35 @@ export async function loadRerankerModel(
   } finally {
     download.finish();
   }
+  // The int8 ONNX graph quantizes activations across the whole tensor, so
+  // per-batch padding and other rows change the quantization scale and shift
+  // every score in the batch. Score one pair at a time so a candidate's score
+  // depends only on its own query/document pair, not on batch composition.
   return async (inputs) => {
-    const encoded = tokenizer(
-      inputs.map((c) => c.text),
-      {
-        text_pair: inputs.map((c) => c.text_pair),
+    const results: Array<Array<{ label: string; score: number }>> = [];
+    for (const input of inputs) {
+      const encoded = tokenizer([input.text], {
+        text_pair: [input.text_pair],
         padding: true,
         truncation: true,
         max_length: maxLength,
-      },
-    );
-    const { logits } = await model(encoded);
-    if (
-      !logits ||
-      (modelName === DEFAULT_RERANKER_MODEL &&
-        (!Array.isArray(logits.dims) ||
-          logits.dims.length !== 2 ||
-          logits.dims[0] !== inputs.length ||
-          logits.dims[1] !== 1 ||
-          !logits.data ||
-          logits.data.length !== inputs.length ||
-          !Array.from(logits.data).every(Number.isFinite)))
-    )
-      throw new Error('Reranker returned invalid logits');
-    const numLabels = logits.dims[1] ?? 1;
-    return inputs.map((_, i) => [
-      { label: 'LABEL_1', score: logits.data[i * numLabels + numLabels - 1] ?? 0 },
-    ]);
+      });
+      const { logits } = await model(encoded);
+      if (
+        !logits ||
+        (modelName === DEFAULT_RERANKER_MODEL &&
+          (!Array.isArray(logits.dims) ||
+            logits.dims.length !== 2 ||
+            logits.dims[0] !== 1 ||
+            logits.dims[1] !== 1 ||
+            !logits.data ||
+            logits.data.length !== 1 ||
+            !Number.isFinite(logits.data[0])))
+      )
+        throw new Error('Reranker returned invalid logits');
+      const numLabels = logits.dims[1] ?? 1;
+      results.push([{ label: 'LABEL_1', score: logits.data[numLabels - 1] ?? 0 }]);
+    }
+    return results;
   };
 }
