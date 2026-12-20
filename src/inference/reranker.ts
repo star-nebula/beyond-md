@@ -26,6 +26,10 @@ export class CrossEncoderReranker {
   private pipeline: RerankerPipeline | null = null;
   private device: RerankerDevice | null = null;
   private loadPromise: Promise<void> | null = null;
+  /** First load error for this instance. Later calls replay it without retrying. */
+  private loadFailure: { error: unknown } | null = null;
+  /** Load failure already written to stderr, so repeated queries do not spam it. */
+  private reportedLoadFailure: { error: unknown } | null = null;
   private lastStatus: RerankStatus = { attempted: false, applied: false, error: null };
 
   constructor(
@@ -54,7 +58,10 @@ export class CrossEncoderReranker {
 
   /**
    * Like `scoreAll`, but returns whether the model actually produced the scores
-   * and why it did not. Never throws.
+   * and why it did not. Never throws. A model-load failure is remembered for the
+   * lifetime of this reranker instance (one per process for the shared
+   * `reranker`): later queries fail fast with the same cause instead of retrying
+   * the load, while a new process starts clean and retries.
    */
   async scoreAllWithStatus(query: string, candidates: RerankCandidate[]): Promise<RerankOutcome> {
     if (candidates.length === 0)
@@ -75,9 +82,15 @@ export class CrossEncoderReranker {
     } catch (error) {
       const errorText = describeRerankError(error);
       this.lastStatus = { attempted: true, applied: false, error: errorText };
-      process.stderr.write(
-        `\n[rerank] WARNING: rerank did not run — results are unranked. Cause: ${errorText}\n`,
-      );
+      // A cached load failure is reported once with its original cause. Every
+      // other failure (including inference errors) keeps warning on every call.
+      if (!this.isReportedLoadFailure(error)) {
+        process.stderr.write(
+          `\n[rerank] WARNING: rerank did not run — results are unranked. Cause: ${errorText}\n`,
+        );
+        if (this.loadFailure && error === this.loadFailure.error)
+          this.reportedLoadFailure = this.loadFailure;
+      }
       return {
         scores: candidates.map(() => 0),
         attempted: true,
@@ -115,24 +128,37 @@ export class CrossEncoderReranker {
 
   private async ensureLoaded(): Promise<void> {
     if (this.pipeline) return;
+    // One load verdict per process: a missing or broken model used to pay a
+    // network timeout on every query (58 retries in one eval run). Remember the
+    // failure for later queries, but leave retrying to the next process so a
+    // model installed later is picked up without a permanent negative state.
+    if (this.loadFailure) throw this.loadFailure.error;
     if (!this.loadPromise) {
       // Assign loadPromise BEFORE awaiting — prevents race where two concurrent
       // callers both see loadPromise === null and load the model twice.
-      // On rejection, drop the cached promise so the next call retries the load
-      // instead of replaying the same failure forever (which used to make every
-      // later call return zeros in 0–1ms).
-      const load = this._loadModel().then(
-        (p) => {
-          this.pipeline = p;
-        },
-        (error: unknown) => {
-          this.loadPromise = null;
-          throw error;
-        },
-      );
+      const load = Promise.resolve()
+        .then(() => this._loadModel())
+        .then(
+          (p) => {
+            this.pipeline = p;
+          },
+          (error: unknown) => {
+            this.loadPromise = null;
+            this.loadFailure = { error };
+            throw error;
+          },
+        );
       this.loadPromise = load;
     }
     await this.loadPromise;
+  }
+
+  private isReportedLoadFailure(error: unknown): boolean {
+    return (
+      this.loadFailure !== null &&
+      this.reportedLoadFailure === this.loadFailure &&
+      error === this.loadFailure.error
+    );
   }
 
   protected _loadModel(): Promise<RerankerPipeline> {
