@@ -9,6 +9,7 @@ import {
   readdirSync,
   realpathSync,
   rmSync,
+  statSync,
   writeFileSync,
 } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -173,6 +174,45 @@ function findLoadedBinding(packageRoot, nativeModuleRoot, env) {
   return binding;
 }
 
+// The global install leg can reuse a long-lived npm download cache so repeated smoke runs do
+// not re-download the same tarballs. Reuse never weakens the fresh-install property: the install
+// prefix is still a new directory inside this run's smokeRoot, and only npm's download cache is
+// shared. Without the env var the cache stays inside smokeRoot, so the default run is cold.
+function resolveInjectedNpmCache(requested) {
+  const npmCache = path.resolve(requested);
+  let stats;
+  try {
+    stats = statSync(npmCache);
+  } catch (error) {
+    throw new Error(
+      `BMD_SMOKE_NPM_CACHE=${requested} (resolved: ${npmCache}) is not usable: ${error.message}. ` +
+        'Create the directory before running the smoke; it will not fall back to its temporary npm cache.',
+      { cause: error },
+    );
+  }
+  if (!stats.isDirectory()) {
+    throw new Error(
+      `BMD_SMOKE_NPM_CACHE=${requested} (resolved: ${npmCache}) is not a directory. ` +
+        'Point it at an existing writable directory; it will not fall back to the temporary npm cache.',
+    );
+  }
+  const probe = path.join(npmCache, `.bmd-smoke-write-probe-${process.pid}-${Date.now()}`);
+  try {
+    writeFileSync(probe, '', { flag: 'wx' });
+  } catch (error) {
+    throw new Error(
+      `BMD_SMOKE_NPM_CACHE=${requested} (resolved: ${npmCache}) is not writable: ${error.message}. ` +
+        'Fix the directory permissions; it will not fall back to the temporary npm cache.',
+      { cause: error },
+    );
+  }
+  rmSync(probe, { force: true });
+  return npmCache;
+}
+
+const injectedNpmCache = process.env.BMD_SMOKE_NPM_CACHE
+  ? resolveInjectedNpmCache(process.env.BMD_SMOKE_NPM_CACHE)
+  : undefined;
 const smokeRoot = mkdtempSync(path.join(tmpdir(), 'bmd-native-recovery-smoke-'));
 const artifactsDir = path.join(smokeRoot, 'artifacts');
 const globalPrefix = path.join(smokeRoot, 'global');
@@ -182,7 +222,7 @@ const cacheHome = path.join(smokeRoot, 'cache');
 // join(XDG_CACHE_HOME, 'obsidian-hybrid-search'). Do not follow PACKAGE_NAME here.
 const cacheDir = path.join(cacheHome, 'obsidian-hybrid-search');
 const temporaryRoot = path.join(smokeRoot, 'tmp');
-const npmCache = path.join(smokeRoot, 'npm-cache');
+const npmCache = injectedNpmCache ?? path.join(smokeRoot, 'npm-cache');
 const fakeBin = path.join(smokeRoot, 'fake-bin');
 const npmTripwire = path.join(smokeRoot, 'npm-tripwire');
 
@@ -202,6 +242,10 @@ const smokeEnv = {
   npm_config_fund: 'false',
   npm_config_update_notifier: 'false',
 };
+
+if (injectedNpmCache !== undefined) {
+  console.log(`npm cache: ${injectedNpmCache} (from BMD_SMOKE_NPM_CACHE)`);
+}
 
 try {
   const npmVersion = runNpm(['--version'], { env: smokeEnv });
